@@ -56,6 +56,58 @@ Each block is sized to ~8–9 seconds of spoken narration (one 10-second
 video clip per block), matching the pacing this genre of faceless
 narrated short uses.
 
+## Rendered version — "What Did Ancient Humans Really Do at Night?"
+
+The user asked to model this after `youtu.be/st_Ah6Ykbh4` ("What Did Ancient
+Humans Do at Night?", ~8 minutes / 48 blocks). Real cost check: each 10s
+`gemini_omni` clip is 30 credits (audio/subtitles are near-free), so 110
+available credits only covered 3 blocks (~30 seconds), not the originally
+estimated 6. This pass renders those first 3 blocks (the hook + the
+first/second-sleep reveal); blocks 4-6 and the full 48-block/8-minute
+version stay written above for a future render once credits are topped up.
+
+**Title:** *What Did Ancient Humans Really Do at Night? (It Wasn't Sleep)*
+
+Facts used (A. Roger Ekirch's segmented-sleep research): pre-industrial
+people slept in two bouts — "first sleep" and "second sleep" — with an hour
+or two awake between them used for prayer, sex, reflection, or talk;
+documented from Homer's *Odyssey* through early modern diaries and medical
+texts; the pattern disappeared once gas and electric lighting synced
+everyone to a single 8-hour block.
+
+```
+Block 1
+You think eight hours of straight sleep is normal. For most of human
+history, it wasn't even a thing.
+
+Block 2
+Before electricity, people didn't sleep once. They slept twice — first
+sleep, then an hour or two awake in the dark, then second sleep.
+
+Block 3
+That gap in the middle wasn't wasted. It was sacred. People prayed,
+talked, made love, or just lay there thinking.
+
+Block 4
+Historians found this pattern in diaries, court records, even Homer's
+Odyssey — written before wristwatches, before clocks, before us.
+
+Block 5
+Then gas lamps came. Then electric light. Factories needed workers awake
+on one schedule, not two. The second sleep quietly disappeared.
+
+Block 6
+So if you ever wake at three a.m. for no reason — you're not broken.
+You're remembering something your ancestors never forgot.
+```
+
+Render settings: Whiteboard Doodle style preset (`gemini_omni` rendered it
+landscape 1280×720 rather than the preset's 9:16 — fine here, since the
+reference video is a regular landscape YouTube upload, not a vertical
+Short), faceless, Cillian (male) narrator voice, subtitles on (Patrick
+font). Blocks 1-3 only, ~30 seconds, final MP4 in
+`scripts/ancient-humans-night.mp4`.
+
 ## Turning this into an actual video
 
 The Higgsfield `video-explainer` workflow (bundled in this repo via
