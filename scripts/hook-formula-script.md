@@ -116,3 +116,40 @@ one narrator, stylized non-photoreal clips, per-block voice takes,
 assembled into a final MP4. It needs a short interactive setup first
 (visual style, duration, mascot/faceless, aspect ratio, subtitles, voice) —
 say the word and it can be kicked off from this script.
+
+## Channel name & video metadata
+
+**Video title:** *What Did Ancient Humans Really Do at Night? (It Wasn't
+Sleep)*
+
+**Video description:**
+> You've been told 8 hours of straight sleep is "natural." It's not — for
+> most of human history, people slept in two shifts, with a quiet hour of
+> prayer, conversation, or intimacy in between. Historians call it
+> segmented sleep, and it disappeared the moment gas lamps and electric
+> light showed up. If you've ever woken up at 3am for no reason, this is
+> why.
+>
+> #history #sleep #psychology #didyouknow #ancienthistory
+
+**Channel description:**
+> History and psychology, without the fluff. Every video digs up something
+> about how humans actually lived, thought, and survived — the habits,
+> instincts, and quiet truths that got erased somewhere between candlelight
+> and notifications. If you've ever wondered why you feel a certain way at
+> 3am, why rest feels like guilt, or why silence feels loud — you're in the
+> right place. New videos regularly. Subscribe if you like being a little
+> unsettled by facts about yourself.
+
+## Channel branding assets
+
+Generated in the same Whiteboard Doodle style as the video (`nano_banana_pro`,
+using the style key as an image reference):
+
+- `scripts/profile-picture.png` — 1:1 stick-figure avatar, sitting cross-legged
+  under a doodled moon and star.
+- `scripts/channel-banner.png` — 21:9 (1584×672) wide banner, several doodled
+  stick figures + night motifs (moon, candle, hourglass, book), center third
+  kept clean for a channel-name overlay. YouTube's actual banner crop is
+  narrower than 21:9 (upload spec 2048×1152, safe area ~1235×338 centered),
+  so crop/pad before uploading.
