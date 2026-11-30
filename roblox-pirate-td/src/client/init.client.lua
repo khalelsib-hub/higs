@@ -15,6 +15,7 @@ local Banners = require(Shared.Banners)
 local Products = require(Shared.Products)
 local GameConfig = require(Shared.GameConfig)
 local PathUtil = require(Shared.PathUtil)
+local Intro = require(script.Intro)
 local CharacterModels = require(Shared.CharacterModels)
 
 local player = Players.LocalPlayer
@@ -105,6 +106,7 @@ local gui = new("ScreenGui", {
 	ResetOnSpawn = false,
 	IgnoreGuiInset = false,
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	Enabled = false, -- shown once the intro finishes
 	Parent = player:WaitForChild("PlayerGui"),
 })
 
@@ -956,4 +958,9 @@ towersFolder.ChildRemoved:Connect(function(child)
 		selectedTower = nil
 		refreshTowerPanel()
 	end
+end)
+
+-- Opening cutscene, then reveal the HUD.
+Intro.play(function()
+	gui.Enabled = true
 end)
