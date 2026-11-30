@@ -13,6 +13,7 @@ local Units = {}
 Units.List = {
 	-- Common
 	Finn = {
+		Look = { Shirt = Color3.fromRGB(240, 240, 240), Stripes = Color3.fromRGB(40, 70, 160), Pants = Color3.fromRGB(110, 80, 50), Hat = "bandana", HatColor = Color3.fromRGB(200, 40, 40), HairStyle = "short", Hair = Color3.fromRGB(120, 70, 30), Weapon = "cutlass", Blush = true },
 		Name = "Swabbie Finn",
 		Title = "Cutlass Deckhand",
 		Rarity = "Common",
@@ -29,6 +30,7 @@ Units.List = {
 		},
 	},
 	Pip = {
+		Look = { Shirt = Color3.fromRGB(230, 220, 190), Coat = Color3.fromRGB(70, 130, 70), Pants = Color3.fromRGB(150, 120, 80), Hat = "tricorn", HatColor = Color3.fromRGB(90, 60, 35), HairStyle = "short", Hair = Color3.fromRGB(230, 190, 90), Weapon = "musket", Parrot = true },
 		Name = "Lookout Pip",
 		Title = "Crow's Nest Sharpshooter",
 		Rarity = "Common",
@@ -45,6 +47,7 @@ Units.List = {
 		},
 	},
 	Bo = {
+		Look = { Shirt = Color3.fromRGB(220, 210, 180), Coat = Color3.fromRGB(120, 80, 45), Pants = Color3.fromRGB(70, 60, 50), Hat = "bandana", HatColor = Color3.fromRGB(30, 30, 30), Beard = Color3.fromRGB(200, 90, 30), BeardStyle = "short", Weapon = "keg", Scale = 1.08 },
 		Name = "Barrel Bo",
 		Title = "Powder Keg Tosser",
 		Rarity = "Common",
@@ -64,6 +67,7 @@ Units.List = {
 
 	-- Rare
 	Marisol = {
+		Look = { Shirt = Color3.fromRGB(245, 240, 230), Coat = Color3.fromRGB(190, 30, 50), CoatTrim = Color3.fromRGB(255, 200, 60), Pants = Color3.fromRGB(30, 30, 35), Hat = "tricorn", HatColor = Color3.fromRGB(160, 20, 40), Feather = Color3.fromRGB(255, 255, 255), HairStyle = "long", Hair = Color3.fromRGB(25, 20, 20), Weapon = "twinsabers", Earring = true, Blush = true },
 		Name = "Marisol Twinblade",
 		Title = "Dual-Saber Duelist",
 		Rarity = "Rare",
@@ -80,6 +84,7 @@ Units.List = {
 		},
 	},
 	Hale = {
+		Look = { Shirt = Color3.fromRGB(200, 190, 170), Coat = Color3.fromRGB(80, 85, 95), Pants = Color3.fromRGB(60, 50, 40), Hat = "bandana", HatColor = Color3.fromRGB(70, 70, 80), Beard = Color3.fromRGB(30, 25, 20), Eyepatch = true, Angry = true, Weapon = "handcannon", Scale = 1.05 },
 		Name = "Gunner Hale",
 		Title = "Broadside Cannoneer",
 		Rarity = "Rare",
@@ -99,6 +104,7 @@ Units.List = {
 
 	-- Epic
 	Frostbeard = {
+		Look = { Skin = Color3.fromRGB(235, 225, 230), Shirt = Color3.fromRGB(220, 240, 255), Coat = Color3.fromRGB(120, 190, 235), CoatTrim = Color3.fromRGB(255, 255, 255), LongCoat = true, Pants = Color3.fromRGB(60, 80, 120), Hat = "captain", HatColor = Color3.fromRGB(70, 130, 190), HatTrim = Color3.fromRGB(230, 245, 255), Beard = Color3.fromRGB(245, 250, 255), BeardStyle = "long", Cape = Color3.fromRGB(235, 245, 255), GlowEyes = true, EyeColor = Color3.fromRGB(120, 220, 255), Weapon = "frostsword" },
 		Name = "Frostbeard",
 		Title = "Captain of the Frozen Sea",
 		Rarity = "Epic",
@@ -118,6 +124,7 @@ Units.List = {
 		},
 	},
 	Nyx = {
+		Look = { Shirt = Color3.fromRGB(60, 40, 110), Coat = Color3.fromRGB(80, 60, 170), LongCoat = true, Pants = Color3.fromRGB(40, 30, 70), Hat = "hood", HatColor = Color3.fromRGB(50, 35, 110), HairStyle = "long", Hair = Color3.fromRGB(200, 200, 255), GlowEyes = true, EyeColor = Color3.fromRGB(180, 160, 255), Accent = Color3.fromRGB(150, 130, 255), Weapon = "staff" },
 		Name = "Stormcaller Nyx",
 		Title = "Sea Witch of the Gale",
 		Rarity = "Epic",
@@ -137,6 +144,7 @@ Units.List = {
 
 	-- Legendary
 	Ada = {
+		Look = { Shirt = Color3.fromRGB(250, 245, 235), Coat = Color3.fromRGB(230, 170, 50), CoatTrim = Color3.fromRGB(120, 60, 20), Pants = Color3.fromRGB(90, 50, 30), Hat = "tricorn", HatColor = Color3.fromRGB(110, 60, 25), HatTrim = Color3.fromRGB(255, 220, 120), Feather = Color3.fromRGB(255, 120, 60), HairStyle = "ponytail", Hair = Color3.fromRGB(170, 60, 30), Sash = Color3.fromRGB(200, 40, 50), Weapon = "flag", Accent = Color3.fromRGB(20, 20, 20), Blush = true, Aura = Color3.fromRGB(255, 220, 110) },
 		Name = "Quartermaster Ada",
 		Title = "Sea Shanty Commander",
 		Rarity = "Legendary",
@@ -154,6 +162,7 @@ Units.List = {
 		},
 	},
 	Crimson = {
+		Look = { Shirt = Color3.fromRGB(240, 235, 225), Coat = Color3.fromRGB(150, 15, 25), CoatTrim = Color3.fromRGB(255, 200, 60), LongCoat = true, Epaulettes = Color3.fromRGB(255, 200, 60), Cuffs = Color3.fromRGB(255, 200, 60), Pants = Color3.fromRGB(25, 25, 30), Hat = "captain", HatColor = Color3.fromRGB(25, 20, 25), HatTrim = Color3.fromRGB(255, 200, 60), Feather = Color3.fromRGB(220, 30, 40), HairStyle = "long", Hair = Color3.fromRGB(20, 15, 15), Cape = Color3.fromRGB(120, 10, 20), Angry = true, Weapon = "greatsword", WeaponColor = Color3.fromRGB(60, 60, 70), Accent = Color3.fromRGB(255, 50, 50), Aura = Color3.fromRGB(255, 80, 80), Scale = 1.08 },
 		Name = "Admiral Crimson",
 		Title = "Scourge of the Seven Ports",
 		Rarity = "Legendary",
@@ -173,6 +182,7 @@ Units.List = {
 
 	-- Mythic
 	Ironwake = {
+		Look = { Skin = Color3.fromRGB(225, 180, 140), Shirt = Color3.fromRGB(200, 190, 170), Coat = Color3.fromRGB(30, 30, 38), CoatTrim = Color3.fromRGB(255, 200, 60), LongCoat = true, Epaulettes = Color3.fromRGB(255, 200, 60), Cuffs = Color3.fromRGB(255, 200, 60), Pants = Color3.fromRGB(45, 40, 35), Hat = "captain", HatColor = Color3.fromRGB(20, 20, 25), HatTrim = Color3.fromRGB(255, 200, 60), Beard = Color3.fromRGB(120, 120, 125), BeardStyle = "long", Eyepatch = true, Angry = true, Cape = Color3.fromRGB(15, 15, 20), Weapon = "anchor", Accent = Color3.fromRGB(80, 200, 255), Aura = Color3.fromRGB(90, 200, 255), Scale = 1.15 },
 		Name = "Captain Ironwake",
 		Title = "The Unsinkable",
 		Rarity = "Mythic",
@@ -189,6 +199,7 @@ Units.List = {
 		},
 	},
 	TideEmpress = {
+		Look = { Skin = Color3.fromRGB(200, 235, 230), Shirt = Color3.fromRGB(230, 255, 250), Coat = Color3.fromRGB(20, 160, 160), CoatTrim = Color3.fromRGB(255, 220, 120), LongCoat = true, Pants = Color3.fromRGB(15, 110, 120), Boots = Color3.fromRGB(10, 80, 90), Hat = "crown", HairStyle = "long", Hair = Color3.fromRGB(60, 220, 210), Cape = Color3.fromRGB(140, 240, 230), GlowEyes = true, EyeColor = Color3.fromRGB(60, 240, 230), Weapon = "trident", Accent = Color3.fromRGB(60, 240, 230), Aura = Color3.fromRGB(80, 255, 240), Blush = true, Scale = 1.1 },
 		Name = "The Tide Empress",
 		Title = "Queen Beneath the Waves",
 		Rarity = "Mythic",

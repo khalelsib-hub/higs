@@ -105,11 +105,463 @@ return Banners
       </Item>
       <Item class="ModuleScript" referent="3">
         <Properties>
+          <string name="Name">CharacterModels</string>
+          <string name="Source"><![CDATA[-- Builds blocky anime-pirate character models out of Parts from a "Look" table.
+-- Used by the server (towers, enemies) and the client (menu previews, placement ghost).
+--
+-- Characters stand on `baseCFrame` (feet at its position) and face its LookVector (-Z).
+--
+-- options.Weld     = true  -> parts are welded to an anchored Root, so moving Root moves the whole model
+--                   false -> every part is anchored in place (for ViewportFrames)
+-- options.CanQuery = whether mouse raycasts can hit the parts (true for clickable towers)
+-- options.Transparency = extra transparency for every part (placement ghost)
+local CharacterModels = {}
+
+local SMOOTH = Enum.Material.SmoothPlastic
+local METAL = Enum.Material.Metal
+local NEON = Enum.Material.Neon
+local WOOD = Enum.Material.Wood
+
+local GOLD = Color3.fromRGB(255, 200, 60)
+local DARK_LEATHER = Color3.fromRGB(60, 40, 28)
+local STEEL = Color3.fromRGB(200, 205, 215)
+local IRON = Color3.fromRGB(55, 55, 62)
+local WOOD_COLOR = Color3.fromRGB(110, 75, 45)
+
+local function scaled(offset: CFrame, s: number): CFrame
+	return CFrame.new(offset.Position * s) * offset.Rotation
+end
+
+local function deg(x: number): number
+	return math.rad(x)
+end
+
+function CharacterModels.build(look, baseCFrame: CFrame, options)
+	options = options or {}
+	local s = look.Scale or 1
+	local weld = options.Weld ~= false
+	local canQuery = options.CanQuery == true
+	local extraTransparency = options.Transparency or 0
+
+	local model = Instance.new("Model")
+	model.Name = "Character"
+
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Size = Vector3.one * s
+	root.Transparency = 1
+	root.Anchored = true
+	root.CanCollide = false
+	root.CanTouch = false
+	root.CanQuery = false
+	root.CFrame = baseCFrame * CFrame.new(0, 2.5 * s, 0)
+	root.Parent = model
+	model.PrimaryPart = root
+
+	local function add(name: string, size: Vector3, offset: CFrame, color: Color3, extra)
+		extra = extra or {}
+		local part = Instance.new(extra.Class or "Part")
+		part.Name = name
+		part.Size = size * s
+		part.CFrame = baseCFrame * scaled(offset, s)
+		part.Color = color
+		part.Material = extra.Material or SMOOTH
+		if extra.Shape then
+			part.Shape = extra.Shape
+		end
+		part.Transparency = math.clamp((extra.Transparency or 0) + extraTransparency, 0, 1)
+		part.Reflectance = extra.Reflectance or 0
+		part.TopSurface = Enum.SurfaceType.Smooth
+		part.BottomSurface = Enum.SurfaceType.Smooth
+		part.CanCollide = false
+		part.CanTouch = false
+		part.CanQuery = canQuery
+		part.CastShadow = extra.CastShadow ~= false
+		if weld then
+			part.Anchored = false
+			part.Massless = true
+			local w = Instance.new("Weld")
+			w.Part0 = root
+			w.Part1 = part
+			w.C0 = root.CFrame:ToObjectSpace(part.CFrame)
+			w.Parent = part
+		else
+			part.Anchored = true
+		end
+		part.Parent = model
+		return part
+	end
+
+	local function light(part: BasePart, color: Color3, range: number, brightness: number?)
+		local l = Instance.new("PointLight")
+		l.Color = color
+		l.Range = range * s
+		l.Brightness = brightness or 2
+		l.Parent = part
+	end
+
+	local function cylinderY(name, length, diameter, offset, color, extra)
+		-- A cylinder standing upright (Roblox cylinders run along X by default).
+		extra = extra or {}
+		extra.Shape = Enum.PartType.Cylinder
+		return add(name, Vector3.new(length, diameter, diameter), offset * CFrame.Angles(0, 0, deg(90)), color, extra)
+	end
+
+	local function cylinderZ(name, length, diameter, offset, color, extra)
+		-- A cylinder pointing forward/back.
+		extra = extra or {}
+		extra.Shape = Enum.PartType.Cylinder
+		return add(name, Vector3.new(length, diameter, diameter), offset * CFrame.Angles(0, deg(90), 0), color, extra)
+	end
+
+	if look.Kind == "Kraken" then
+		CharacterModels.buildKraken(look, add, cylinderY, light)
+	else
+		CharacterModels.buildHumanoid(look, add, cylinderY, cylinderZ, light)
+	end
+
+	-- Sparkly aura for high-rarity units.
+	if look.Aura then
+		local emitter = Instance.new("ParticleEmitter")
+		emitter.Color = ColorSequence.new(look.Aura)
+		emitter.LightEmission = 1
+		emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35 * s), NumberSequenceKeypoint.new(1, 0) })
+		emitter.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+		emitter.Lifetime = NumberRange.new(1, 1.8)
+		emitter.Rate = 10
+		emitter.Speed = NumberRange.new(1, 2.5)
+		emitter.SpreadAngle = Vector2.new(180, 180)
+		emitter.Parent = root
+		light(root, look.Aura, 10, 1.5)
+	end
+
+	return model
+end
+
+function CharacterModels.buildHumanoid(look, add, cylinderY, cylinderZ, light)
+	local skin = look.Skin or Color3.fromRGB(255, 215, 175)
+	local shirt = look.Shirt or Color3.fromRGB(240, 240, 235)
+	local coat = look.Coat
+	local pants = look.Pants or Color3.fromRGB(90, 70, 50)
+	local boots = look.Boots or Color3.fromRGB(40, 28, 20)
+	local sleeves = coat or shirt
+
+	-- Legs and boots
+	for _, side in { -1, 1 } do
+		add("Leg", Vector3.new(0.9, 2, 0.9), CFrame.new(0.5 * side, 1.1, 0), pants)
+		add("Boot", Vector3.new(1, 0.75, 1.2), CFrame.new(0.5 * side, 0.375, -0.1), boots)
+		add("BootCuff", Vector3.new(1.08, 0.3, 1.08), CFrame.new(0.5 * side, 0.85, 0), boots)
+	end
+
+	-- Torso
+	add("Torso", Vector3.new(2, 2, 1), CFrame.new(0, 3.05, 0), shirt)
+	if coat then
+		add("CoatLeft", Vector3.new(0.72, 2.06, 1.08), CFrame.new(-0.66, 3.05, 0), coat)
+		add("CoatRight", Vector3.new(0.72, 2.06, 1.08), CFrame.new(0.66, 3.05, 0), coat)
+		add("CoatBack", Vector3.new(2.06, 2.06, 0.4), CFrame.new(0, 3.05, 0.35), coat)
+		add("Collar", Vector3.new(2.2, 0.35, 1.18), CFrame.new(0, 4.0, 0.02), coat)
+		if look.CoatTrim then
+			add("TrimLeft", Vector3.new(0.12, 2.06, 0.1), CFrame.new(-0.3, 3.05, -0.55), look.CoatTrim)
+			add("TrimRight", Vector3.new(0.12, 2.06, 0.1), CFrame.new(0.3, 3.05, -0.55), look.CoatTrim)
+		end
+		if look.LongCoat then
+			add("CoatTailLeft", Vector3.new(0.98, 1.5, 1.08), CFrame.new(-0.52, 1.5, 0.02), coat)
+			add("CoatTailRight", Vector3.new(0.98, 1.5, 1.08), CFrame.new(0.52, 1.5, 0.02), coat)
+		end
+	end
+	if look.Stripes then
+		for i = 0, 2 do
+			add("Stripe", Vector3.new(2.02, 0.18, 1.02), CFrame.new(0, 2.6 + i * 0.5, 0), look.Stripes)
+		end
+	end
+
+	-- Belt and sash
+	add("Belt", Vector3.new(2.12, 0.32, 1.12), CFrame.new(0, 2.2, 0), DARK_LEATHER)
+	add("Buckle", Vector3.new(0.45, 0.36, 0.08), CFrame.new(0, 2.2, -0.58), GOLD, { Material = METAL })
+	if look.Sash then
+		add("Sash", Vector3.new(2.7, 0.4, 1.14), CFrame.new(0, 3.1, 0) * CFrame.Angles(0, 0, deg(38)), look.Sash)
+	end
+
+	-- Arms and hands
+	for _, side in { -1, 1 } do
+		add("Arm", Vector3.new(0.9, 2, 0.9), CFrame.new(1.45 * side, 3.05, 0), sleeves)
+		add("Hand", Vector3.new(0.72, 0.72, 0.72), CFrame.new(1.45 * side, 1.75, 0), skin)
+		if look.Epaulettes then
+			add("Epaulette", Vector3.new(1.05, 0.25, 1.05), CFrame.new(1.45 * side, 4.12, 0), look.Epaulettes, { Material = METAL })
+		end
+		if look.Cuffs then
+			add("Cuff", Vector3.new(0.98, 0.3, 0.98), CFrame.new(1.45 * side, 2.2, 0), look.Cuffs)
+		end
+	end
+
+	-- Head and anime face
+	add("Head", Vector3.new(1.45, 1.45, 1.45), CFrame.new(0, 4.78, 0), skin)
+	local eyeColor = look.EyeColor or Color3.fromRGB(25, 25, 35)
+	local eyeExtra = if look.GlowEyes then { Material = NEON } else nil
+	for _, side in { -1, 1 } do
+		if not (look.Eyepatch and side == -1) then
+			add("Eye", Vector3.new(0.24, 0.42, 0.05), CFrame.new(0.3 * side, 4.82, -0.735), eyeColor, eyeExtra)
+			add("EyeShine", Vector3.new(0.09, 0.12, 0.03), CFrame.new(0.3 * side - 0.04, 4.95, -0.765), Color3.new(1, 1, 1), { Material = NEON, CastShadow = false })
+		end
+		if look.Angry then
+			add("Brow", Vector3.new(0.42, 0.09, 0.05), CFrame.new(0.3 * side, 5.15, -0.735) * CFrame.Angles(0, 0, deg(-20 * side)), Color3.fromRGB(30, 20, 15))
+		end
+	end
+	add("Mouth", Vector3.new(0.36, 0.08, 0.05), CFrame.new(0, 4.38, -0.735), Color3.fromRGB(150, 50, 50))
+	if look.Blush then
+		for _, side in { -1, 1 } do
+			add("Blush", Vector3.new(0.26, 0.1, 0.03), CFrame.new(0.48 * side, 4.55, -0.74), Color3.fromRGB(255, 140, 150), { CastShadow = false })
+		end
+	end
+	if look.Eyepatch then
+		add("Eyepatch", Vector3.new(0.48, 0.46, 0.07), CFrame.new(-0.3, 4.84, -0.75), Color3.fromRGB(15, 15, 15))
+		add("PatchStrap", Vector3.new(1.5, 0.1, 1.5), CFrame.new(0, 4.95, 0) * CFrame.Angles(0, 0, deg(-18)), Color3.fromRGB(15, 15, 15))
+	end
+	if look.Earring then
+		add("Earring", Vector3.new(0.22, 0.22, 0.22), CFrame.new(0.76, 4.45, 0), GOLD, { Material = METAL, Shape = Enum.PartType.Ball })
+	end
+
+	-- Hair
+	local hair = look.Hair or Color3.fromRGB(50, 35, 25)
+	local hatCoversTop = look.Hat == "hood" or look.Hat == "helmet"
+	if look.HairStyle and look.HairStyle ~= "none" then
+		if not hatCoversTop then
+			add("HairTop", Vector3.new(1.55, 0.45, 1.55), CFrame.new(0, 5.55, 0.03), hair)
+			add("Fringe", Vector3.new(1.55, 0.35, 0.2), CFrame.new(0, 5.3, -0.7), hair)
+		end
+		add("HairBack", Vector3.new(1.55, 1.0, 0.3), CFrame.new(0, 5.0, 0.66), hair)
+		if look.HairStyle == "long" then
+			add("HairLong", Vector3.new(1.55, 1.9, 0.35), CFrame.new(0, 4.1, 0.7), hair)
+			for _, side in { -1, 1 } do
+				add("HairSide", Vector3.new(0.25, 1.5, 1.2), CFrame.new(0.78 * side, 4.6, 0.15), hair)
+			end
+		elseif look.HairStyle == "spiky" and not hatCoversTop then
+			for i, angle in { -40, -15, 15, 40 } do
+				add("Spike", Vector3.new(0.35, 1.0, 0.6), CFrame.new((i - 2.5) * 0.38, 5.95, 0.1) * CFrame.Angles(0, 0, deg(-angle)), hair, { Class = "WedgePart" })
+			end
+		elseif look.HairStyle == "ponytail" then
+			add("Ponytail", Vector3.new(0.45, 1.6, 0.45), CFrame.new(0, 4.6, 1.0) * CFrame.Angles(deg(20), 0, 0), hair)
+		end
+	end
+
+	-- Beard
+	if look.Beard then
+		local beard = look.Beard
+		if look.BeardStyle == "long" then
+			add("Beard", Vector3.new(1.4, 1.1, 0.4), CFrame.new(0, 4.05, -0.62), beard)
+			add("BeardTip", Vector3.new(1.0, 0.9, 0.4), CFrame.new(0, 3.2, -0.62) * CFrame.Angles(0, 0, deg(0)), beard)
+		else
+			add("Beard", Vector3.new(1.3, 0.55, 0.3), CFrame.new(0, 4.2, -0.65), beard)
+		end
+		add("Moustache", Vector3.new(0.8, 0.15, 0.1), CFrame.new(0, 4.5, -0.75), beard)
+	end
+
+	-- Hats
+	local hatColor = look.HatColor or Color3.fromRGB(30, 30, 35)
+	local trim = look.HatTrim
+	if look.Hat == "bandana" then
+		add("Bandana", Vector3.new(1.55, 0.55, 1.55), CFrame.new(0, 5.45, 0), hatColor)
+		add("BandanaKnot", Vector3.new(0.35, 0.35, 0.3), CFrame.new(0, 5.3, 0.85), hatColor)
+		add("BandanaTail", Vector3.new(0.25, 0.75, 0.12), CFrame.new(0.15, 4.85, 0.9) * CFrame.Angles(0, 0, deg(-15)), hatColor)
+	elseif look.Hat == "tricorn" or look.Hat == "captain" then
+		local big = look.Hat == "captain"
+		local brim = if big then 3.1 else 2.5
+		cylinderY("HatBrim", 0.22, brim, CFrame.new(0, 5.55, 0), hatColor)
+		if trim then
+			cylinderY("HatTrim", 0.1, brim + 0.08, CFrame.new(0, 5.67, 0), trim, { Material = METAL })
+		end
+		add("HatCrown", Vector3.new(1.5, if big then 1.05 else 0.7, 1.5), CFrame.new(0, if big then 6.15 else 5.98, 0), hatColor)
+		-- upturned front brim
+		add("HatFront", Vector3.new(brim * 0.7, 0.6, 0.2), CFrame.new(0, 5.8, -brim * 0.42) * CFrame.Angles(deg(-25), 0, 0), hatColor)
+		if big then
+			add("Skull", Vector3.new(0.5, 0.5, 0.08), CFrame.new(0, 6.15, -0.8), Color3.new(1, 1, 1))
+			add("SkullEyeL", Vector3.new(0.12, 0.12, 0.04), CFrame.new(-0.1, 6.2, -0.85), Color3.new(0, 0, 0))
+			add("SkullEyeR", Vector3.new(0.12, 0.12, 0.04), CFrame.new(0.1, 6.2, -0.85), Color3.new(0, 0, 0))
+		end
+		if look.Feather then
+			add("Feather", Vector3.new(0.15, 1.8, 0.8), CFrame.new(0.7, 6.6, 0.35) * CFrame.Angles(deg(-25), 0, deg(-20)), look.Feather, { Class = "WedgePart" })
+		end
+	elseif look.Hat == "hood" then
+		add("HoodTop", Vector3.new(1.75, 0.35, 1.75), CFrame.new(0, 5.65, 0.05), hatColor)
+		add("HoodBack", Vector3.new(1.75, 1.7, 0.3), CFrame.new(0, 4.9, 0.8), hatColor)
+		for _, side in { -1, 1 } do
+			add("HoodSide", Vector3.new(0.3, 1.7, 1.5), CFrame.new(0.88 * side, 4.9, 0.08), hatColor)
+		end
+		add("HoodPoint", Vector3.new(0.6, 0.9, 0.6), CFrame.new(0, 5.9, 0.6) * CFrame.Angles(deg(-30), 0, 0), hatColor, { Class = "WedgePart" })
+		add("Mantle", Vector3.new(2.4, 0.5, 1.4), CFrame.new(0, 4.1, 0.05), hatColor)
+	elseif look.Hat == "crown" then
+		cylinderY("CrownBand", 0.4, 1.6, CFrame.new(0, 5.65, 0), GOLD, { Material = METAL })
+		for i = 0, 5 do
+			local angle = i * math.pi / 3
+			add("CrownSpike", Vector3.new(0.26, 0.6, 0.26), CFrame.new(math.sin(angle) * 0.68, 6.1, math.cos(angle) * 0.68), GOLD, { Material = METAL })
+		end
+		local gem = add("CrownGem", Vector3.new(0.3, 0.3, 0.3), CFrame.new(0, 5.65, -0.8), look.Accent or Color3.fromRGB(60, 230, 220), { Material = NEON, Shape = Enum.PartType.Ball })
+		light(gem, look.Accent or Color3.fromRGB(60, 230, 220), 6, 1)
+	elseif look.Hat == "cap" then
+		cylinderY("Cap", 0.65, 1.65, CFrame.new(0, 5.75, 0), hatColor)
+		cylinderY("CapBand", 0.22, 1.68, CFrame.new(0, 5.5, 0), trim or Color3.new(1, 1, 1))
+		add("CapVisor", Vector3.new(1.2, 0.12, 0.6), CFrame.new(0, 5.45, -0.9), Color3.fromRGB(20, 20, 25))
+		add("CapBadge", Vector3.new(0.3, 0.3, 0.05), CFrame.new(0, 5.75, -0.84), GOLD, { Material = METAL })
+	elseif look.Hat == "helmet" then
+		add("Helmet", Vector3.new(1.65, 1.15, 1.65), CFrame.new(0, 5.2, 0), hatColor, { Material = METAL })
+		add("HelmetCrest", Vector3.new(0.25, 0.55, 1.5), CFrame.new(0, 5.95, 0), trim or Color3.fromRGB(200, 40, 40))
+		add("Visor", Vector3.new(1.5, 0.12, 0.08), CFrame.new(0, 4.95, -0.83), Color3.fromRGB(20, 20, 20))
+	end
+
+	-- Cape
+	if look.Cape then
+		add("Cape", Vector3.new(2.3, 3.7, 0.15), CFrame.new(0, 2.6, 0.7) * CFrame.Angles(deg(6), 0, 0), look.Cape)
+		add("CapeClasp", Vector3.new(0.35, 0.35, 0.35), CFrame.new(0, 3.9, -0.55), GOLD, { Material = METAL, Shape = Enum.PartType.Ball })
+	end
+
+	-- Parrot on the left shoulder
+	if look.Parrot then
+		local base = CFrame.new(-1.45, 4.5, 0.1)
+		add("ParrotBody", Vector3.new(0.45, 0.65, 0.55), base, Color3.fromRGB(220, 40, 40))
+		add("ParrotHead", Vector3.new(0.4, 0.4, 0.4), base * CFrame.new(0, 0.5, -0.1), Color3.fromRGB(220, 40, 40))
+		add("ParrotBeak", Vector3.new(0.18, 0.2, 0.25), base * CFrame.new(0, 0.45, -0.38), Color3.fromRGB(255, 200, 40))
+		add("ParrotWing", Vector3.new(0.12, 0.55, 0.45), base * CFrame.new(-0.27, -0.05, 0), Color3.fromRGB(40, 120, 230))
+		add("ParrotTail", Vector3.new(0.22, 0.7, 0.12), base * CFrame.new(0, -0.55, 0.3) * CFrame.Angles(deg(25), 0, 0), Color3.fromRGB(40, 120, 230))
+	end
+
+	CharacterModels.buildWeapon(look, add, cylinderY, cylinderZ, light)
+end
+
+function CharacterModels.buildWeapon(look, add, cylinderY, cylinderZ, light)
+	local weapon = look.Weapon
+	local color = look.WeaponColor or STEEL
+	local R = 1.45 -- right hand X
+	local handY = 1.75
+
+	local function cutlass(x, length)
+		length = length or 2.2
+		add("Grip", Vector3.new(0.18, 0.18, 0.65), CFrame.new(x, handY, -0.25), DARK_LEATHER)
+		add("Guard", Vector3.new(0.65, 0.16, 0.16), CFrame.new(x, handY, -0.6), GOLD, { Material = METAL })
+		add("Blade", Vector3.new(0.1, 0.34, length), CFrame.new(x, handY + 0.05, -0.65 - length / 2), color, { Material = METAL, Reflectance = 0.2 })
+		add("BladeTip", Vector3.new(0.1, 0.34, 0.4), CFrame.new(x, handY + 0.05, -0.65 - length - 0.2), color, { Material = METAL, Class = "WedgePart" })
+	end
+
+	if weapon == "cutlass" then
+		cutlass(R)
+	elseif weapon == "twinsabers" then
+		cutlass(R)
+		cutlass(-R)
+	elseif weapon == "dagger" then
+		cutlass(R, 1)
+	elseif weapon == "musket" then
+		add("Stock", Vector3.new(0.32, 0.45, 1.1), CFrame.new(R, handY + 0.15, -0.15), WOOD_COLOR, { Material = WOOD })
+		cylinderZ("Barrel", 3.2, 0.2, CFrame.new(R, handY + 0.25, -2.2), IRON, { Material = METAL })
+		add("Bayonet", Vector3.new(0.06, 0.12, 0.8), CFrame.new(R, handY + 0.25, -4.1), STEEL, { Material = METAL })
+	elseif weapon == "keg" then
+		cylinderY("Keg", 1.3, 1.15, CFrame.new(-R, 4.7, 0.25) * CFrame.Angles(deg(90), 0, 0), WOOD_COLOR, { Material = WOOD })
+		local bomb = add("Bomb", Vector3.new(0.95, 0.95, 0.95), CFrame.new(R, handY - 0.15, -0.55), Color3.fromRGB(25, 25, 30), { Shape = Enum.PartType.Ball })
+		add("Fuse", Vector3.new(0.1, 0.4, 0.1), CFrame.new(R, handY + 0.45, -0.55), Color3.fromRGB(200, 180, 120))
+		local spark = add("Spark", Vector3.new(0.22, 0.22, 0.22), CFrame.new(R, handY + 0.7, -0.55), Color3.fromRGB(255, 170, 40), { Material = NEON, Shape = Enum.PartType.Ball })
+		light(spark, Color3.fromRGB(255, 150, 40), 5, 1.5)
+		local _ = bomb
+	elseif weapon == "handcannon" then
+		cylinderZ("CannonBarrel", 2.6, 0.95, CFrame.new(R + 0.1, 2.3, -1.1), IRON, { Material = METAL })
+		cylinderZ("CannonMuzzle", 0.3, 1.15, CFrame.new(R + 0.1, 2.3, -2.4), IRON, { Material = METAL })
+		cylinderZ("CannonBand", 0.2, 1.05, CFrame.new(R + 0.1, 2.3, -0.4), GOLD, { Material = METAL })
+	elseif weapon == "frostsword" then
+		add("Grip", Vector3.new(0.22, 0.22, 0.8), CFrame.new(R, handY, -0.2), Color3.fromRGB(200, 230, 255))
+		add("Guard", Vector3.new(1.0, 0.2, 0.25), CFrame.new(R, handY, -0.65), Color3.fromRGB(150, 210, 255), { Material = Enum.Material.Ice })
+		local blade = add("Blade", Vector3.new(0.18, 0.65, 3.2), CFrame.new(R, handY + 0.05, -2.35), Color3.fromRGB(160, 230, 255), { Material = NEON, Transparency = 0.15 })
+		light(blade, Color3.fromRGB(140, 210, 255), 10, 2)
+		for i = 1, 3 do
+			add("IceShard", Vector3.new(0.4, 0.5, 0.4), CFrame.new(-R, 4.2 + i * 0.25, 0.1 * i) * CFrame.Angles(deg(15 * i), deg(30 * i), deg(20)), Color3.fromRGB(180, 235, 255), { Material = Enum.Material.Ice })
+		end
+	elseif weapon == "staff" then
+		add("Staff", Vector3.new(0.25, 5.4, 0.25), CFrame.new(R, 2.8, -0.35), WOOD_COLOR, { Material = WOOD })
+		local orb = add("Orb", Vector3.new(0.95, 0.95, 0.95), CFrame.new(R, 5.75, -0.35), look.Accent or Color3.fromRGB(150, 120, 255), { Material = NEON, Shape = Enum.PartType.Ball })
+		light(orb, look.Accent or Color3.fromRGB(150, 120, 255), 12, 3)
+		for _, side in { -1, 1 } do
+			add("StaffClaw", Vector3.new(0.12, 0.7, 0.12), CFrame.new(R + 0.4 * side, 5.5, -0.35) * CFrame.Angles(0, 0, deg(-20 * side)), GOLD, { Material = METAL })
+		end
+	elseif weapon == "flag" then
+		add("FlagPole", Vector3.new(0.2, 6.4, 0.2), CFrame.new(R, 3.1, -0.35), WOOD_COLOR, { Material = WOOD })
+		add("FlagTop", Vector3.new(0.35, 0.35, 0.35), CFrame.new(R, 6.35, -0.35), GOLD, { Material = METAL, Shape = Enum.PartType.Ball })
+		add("Flag", Vector3.new(2.6, 1.7, 0.08), CFrame.new(R + 1.4, 5.3, -0.35), look.Accent or Color3.fromRGB(20, 20, 20))
+		add("FlagSkull", Vector3.new(0.6, 0.6, 0.1), CFrame.new(R + 1.4, 5.35, -0.4), Color3.new(1, 1, 1))
+		add("FlagBones", Vector3.new(1.2, 0.15, 0.1), CFrame.new(R + 1.4, 4.85, -0.4) * CFrame.Angles(0, 0, deg(25)), Color3.new(1, 1, 1))
+	elseif weapon == "greatsword" then
+		add("Grip", Vector3.new(0.25, 0.25, 1.0), CFrame.new(R, handY, -0.1), DARK_LEATHER)
+		add("Guard", Vector3.new(1.4, 0.25, 0.3), CFrame.new(R, handY, -0.7), GOLD, { Material = METAL })
+		add("Blade", Vector3.new(0.2, 0.8, 4.0), CFrame.new(R, handY + 0.05, -2.85), color, { Material = METAL, Reflectance = 0.25 })
+		add("BladeEdge", Vector3.new(0.22, 0.12, 4.0), CFrame.new(R, handY + 0.47, -2.85), look.Accent or Color3.fromRGB(255, 60, 60), { Material = NEON })
+	elseif weapon == "anchor" then
+		local accent = look.Accent or GOLD
+		add("AnchorShank", Vector3.new(0.45, 4.6, 0.45), CFrame.new(R, 3.5, -0.45), IRON, { Material = METAL })
+		add("AnchorStock", Vector3.new(1.9, 0.35, 0.35), CFrame.new(R, 5.55, -0.45), IRON, { Material = METAL })
+		cylinderZ("AnchorRing", 0.2, 0.8, CFrame.new(R, 6.1, -0.45), accent, { Material = METAL })
+		add("AnchorArm", Vector3.new(2.6, 0.4, 0.45), CFrame.new(R, 1.3, -0.45), IRON, { Material = METAL })
+		for _, side in { -1, 1 } do
+			add("AnchorFluke", Vector3.new(0.45, 1.1, 0.55), CFrame.new(R + 1.3 * side, 1.75, -0.45) * CFrame.Angles(0, 0, deg(25 * side)), IRON, { Material = METAL })
+			add("AnchorTip", Vector3.new(0.5, 0.35, 0.6), CFrame.new(R + 1.5 * side, 2.35, -0.45), accent, { Material = NEON })
+		end
+	elseif weapon == "trident" then
+		local accent = look.Accent or Color3.fromRGB(60, 230, 220)
+		add("TridentShaft", Vector3.new(0.22, 6.4, 0.22), CFrame.new(R, 3.1, -0.35), GOLD, { Material = METAL })
+		add("TridentBar", Vector3.new(1.3, 0.22, 0.22), CFrame.new(R, 6.3, -0.35), GOLD, { Material = METAL })
+		for _, x in { -0.55, 0, 0.55 } do
+			local prong = add("TridentProng", Vector3.new(0.16, 1.1, 0.16), CFrame.new(R + x, 6.95, -0.35), accent, { Material = NEON })
+			if x == 0 then
+				light(prong, accent, 12, 2.5)
+			end
+		end
+		for i = 0, 2 do
+			local angle = i * math.pi * 2 / 3
+			add("WaterOrb", Vector3.new(0.6, 0.6, 0.6), CFrame.new(math.sin(angle) * 2.2, 3.5 + i * 0.4, math.cos(angle) * 2.2), accent, { Material = NEON, Shape = Enum.PartType.Ball, Transparency = 0.3 })
+		end
+	elseif weapon == "shieldmace" then
+		add("Shield", Vector3.new(0.35, 2.6, 2.1), CFrame.new(-R - 0.35, 2.9, -0.2), IRON, { Material = METAL })
+		add("ShieldBoss", Vector3.new(0.5, 0.7, 0.7), CFrame.new(-R - 0.55, 2.9, -0.2), GOLD, { Material = METAL, Shape = Enum.PartType.Ball })
+		add("MaceHandle", Vector3.new(0.2, 0.2, 1.6), CFrame.new(R, handY, -0.7), DARK_LEATHER)
+		add("MaceHead", Vector3.new(0.9, 0.9, 0.9), CFrame.new(R, handY, -1.7), IRON, { Material = METAL, Shape = Enum.PartType.Ball })
+	end
+end
+
+function CharacterModels.buildKraken(look, add, cylinderY, light)
+	local body = look.Color or Color3.fromRGB(150, 40, 120)
+	local spots = look.Spots or Color3.fromRGB(200, 90, 170)
+
+	add("Mantle", Vector3.new(5.5, 6.5, 5.5), CFrame.new(0, 5.2, 0.4), body, { Shape = Enum.PartType.Ball })
+	add("MantleTop", Vector3.new(4.2, 4.2, 4.2), CFrame.new(0, 7.6, 1.2), body, { Shape = Enum.PartType.Ball })
+	for _, spot in { { 1.6, 6.5, -1.8 }, { -1.9, 5.6, -1.6 }, { 0.4, 8.6, -0.4 }, { -1.2, 7.8, 0.2 } } do
+		add("Spot", Vector3.new(0.9, 0.9, 0.9), CFrame.new(spot[1], spot[2], spot[3]), spots, { Shape = Enum.PartType.Ball })
+	end
+	for _, side in { -1, 1 } do
+		local eye = add("Eye", Vector3.new(1.5, 1.5, 1.5), CFrame.new(1.25 * side, 4.8, -2.1), Color3.fromRGB(255, 220, 40), { Material = NEON, Shape = Enum.PartType.Ball })
+		add("Pupil", Vector3.new(0.35, 1.0, 0.3), CFrame.new(1.25 * side, 4.8, -2.85), Color3.new(0, 0, 0))
+		if side == 1 then
+			light(eye, Color3.fromRGB(255, 200, 40), 14, 2)
+		end
+		add("Brow", Vector3.new(1.6, 0.35, 0.5), CFrame.new(1.25 * side, 5.75, -2.2) * CFrame.Angles(0, 0, deg(-18 * side)), body)
+	end
+	-- Tentacles curling outward in a ring.
+	for i = 0, 7 do
+		local angle = i * math.pi / 4 + math.pi / 8
+		local dir = Vector3.new(math.sin(angle), 0, -math.cos(angle))
+		for j, seg in { { 2.6, 1.6, 2.0 }, { 3.9, 1.3, 1.3 }, { 5.0, 1.0, 0.8 }, { 5.8, 0.7, 0.6 } } do
+			local radius, size, height = seg[1], seg[2], seg[3]
+			local position = dir * radius + Vector3.new(0, height, 0)
+			add("Tentacle", Vector3.new(size, size, size), CFrame.new(position), if j % 2 == 0 then spots else body, { Shape = Enum.PartType.Ball })
+		end
+	end
+end
+
+return CharacterModels
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="4">
+        <Properties>
           <string name="Name">Enemies</string>
           <string name="Source"><![CDATA[-- The Royal Armada and creatures of the deep, marching on your treasure.
 -- Health is multiplied by the wave's HealthMult. BaseDamage is taken from your treasure when they reach it.
 return {
 	Marine = {
+		Look = { Shirt = Color3.fromRGB(245, 245, 250), Coat = Color3.fromRGB(240, 240, 248), CoatTrim = Color3.fromRGB(40, 80, 170), Pants = Color3.fromRGB(40, 70, 150), Hat = "cap", HatColor = Color3.fromRGB(40, 70, 160), HatTrim = Color3.fromRGB(255, 255, 255), HairStyle = "short", Hair = Color3.fromRGB(60, 40, 25), Angry = true, Weapon = "musket" },
 		Name = "Armada Marine",
 		Health = 40,
 		Speed = 8,
@@ -119,6 +571,7 @@ return {
 		Color = Color3.fromRGB(235, 235, 245),
 	},
 	Corsair = {
+		Look = { Shirt = Color3.fromRGB(60, 160, 90), Pants = Color3.fromRGB(50, 50, 40), Hat = "bandana", HatColor = Color3.fromRGB(30, 110, 60), HairStyle = "spiky", Hair = Color3.fromRGB(30, 30, 30), Angry = true, Earring = true, Weapon = "dagger", Scale = 0.85 },
 		Name = "Swift Corsair",
 		Health = 26,
 		Speed = 15,
@@ -128,6 +581,7 @@ return {
 		Color = Color3.fromRGB(90, 200, 120),
 	},
 	Ironclad = {
+		Look = { Skin = Color3.fromRGB(220, 175, 140), Shirt = Color3.fromRGB(120, 120, 135), Coat = Color3.fromRGB(95, 95, 110), Epaulettes = Color3.fromRGB(150, 150, 165), Pants = Color3.fromRGB(70, 70, 80), Hat = "helmet", HatColor = Color3.fromRGB(130, 130, 145), HatTrim = Color3.fromRGB(40, 70, 160), Beard = Color3.fromRGB(80, 50, 30), Angry = true, Weapon = "shieldmace", Scale = 1.35 },
 		Name = "Ironclad Brute",
 		Health = 230,
 		Speed = 5,
@@ -137,6 +591,7 @@ return {
 		Color = Color3.fromRGB(110, 110, 125),
 	},
 	Kraken = {
+		Look = { Kind = "Kraken", Color = Color3.fromRGB(150, 40, 120), Spots = Color3.fromRGB(210, 100, 180), Scale = 0.9 },
 		Name = "Kraken Spawn",
 		Health = 1600,
 		Speed = 4,
@@ -149,7 +604,7 @@ return {
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="4">
+      <Item class="ModuleScript" referent="5">
         <Properties>
           <string name="Name">GameConfig</string>
           <string name="Source"><![CDATA[return {
@@ -161,7 +616,7 @@ return {
 	MaxInventory = 200,
 	MaxTowersPerPlayer = 15,
 	PathClearance = 5.5, -- towers must be at least this far from the path centre line
-	TowerSpacing = 4, -- minimum distance between towers
+	TowerSpacing = 5, -- minimum distance between towers
 	SellRefund = 0.6, -- share of doubloons returned when selling a placed tower
 	Intermission = 6, -- seconds between waves
 	EndDelay = 8, -- seconds on the victory/defeat screen
@@ -169,7 +624,7 @@ return {
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="5">
+      <Item class="ModuleScript" referent="6">
         <Properties>
           <string name="Name">Net</string>
           <string name="Source"><![CDATA[-- Creates (server) or finds (client) every RemoteEvent / RemoteFunction the game uses.
@@ -183,6 +638,7 @@ local DEFINITIONS: { [string]: string } = {
 	DataUpdate = "RemoteEvent",
 	MatchUpdate = "RemoteEvent",
 	Notify = "RemoteEvent",
+	Popup = "RemoteEvent",
 	-- client -> server
 	StartGame = "RemoteEvent",
 	RequestState = "RemoteFunction",
@@ -240,7 +696,7 @@ return Net
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="6">
+      <Item class="ModuleScript" referent="7">
         <Properties>
           <string name="Name">PathUtil</string>
           <string name="Source"><![CDATA[-- Helpers for the enemy path, shared so the placement preview matches server validation.
@@ -275,6 +731,23 @@ function PathUtil.distanceToPath(point: Vector3, waypoints: { Vector3 }): number
 	return best
 end
 
+-- True if the point is inside one of the map's Blockers boxes (decorations, fort, spawn).
+function PathUtil.isBlocked(map: Instance, point: Vector3): boolean
+	local blockers = map:FindFirstChild("Blockers")
+	if not blockers then
+		return false
+	end
+	for _, box in blockers:GetChildren() do
+		if box:IsA("BasePart") then
+			local relative = box.CFrame:PointToObjectSpace(point)
+			if math.abs(relative.X) <= box.Size.X / 2 and math.abs(relative.Z) <= box.Size.Z / 2 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 function PathUtil.flatDistance(a: Vector3, b: Vector3): number
 	return Vector2.new(a.X - b.X, a.Z - b.Z).Magnitude
 end
@@ -283,7 +756,7 @@ return PathUtil
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="7">
+      <Item class="ModuleScript" referent="8">
         <Properties>
           <string name="Name">Products</string>
           <string name="Source"><![CDATA[-- Robux products. Create these on the Creator Dashboard (your experience > Monetization),
@@ -327,7 +800,7 @@ return Products
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="8">
+      <Item class="ModuleScript" referent="9">
         <Properties>
           <string name="Name">Rarities</string>
           <string name="Source"><![CDATA[-- Rarity tiers. Weights are the base summon chances in percent (they add up to 100).
@@ -355,7 +828,7 @@ return Rarities
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="9">
+      <Item class="ModuleScript" referent="10">
         <Properties>
           <string name="Name">Units</string>
           <string name="Source"><![CDATA[-- The pirate crew. Every character here is original to this game.
@@ -373,6 +846,7 @@ local Units = {}
 Units.List = {
 	-- Common
 	Finn = {
+		Look = { Shirt = Color3.fromRGB(240, 240, 240), Stripes = Color3.fromRGB(40, 70, 160), Pants = Color3.fromRGB(110, 80, 50), Hat = "bandana", HatColor = Color3.fromRGB(200, 40, 40), HairStyle = "short", Hair = Color3.fromRGB(120, 70, 30), Weapon = "cutlass", Blush = true },
 		Name = "Swabbie Finn",
 		Title = "Cutlass Deckhand",
 		Rarity = "Common",
@@ -389,6 +863,7 @@ Units.List = {
 		},
 	},
 	Pip = {
+		Look = { Shirt = Color3.fromRGB(230, 220, 190), Coat = Color3.fromRGB(70, 130, 70), Pants = Color3.fromRGB(150, 120, 80), Hat = "tricorn", HatColor = Color3.fromRGB(90, 60, 35), HairStyle = "short", Hair = Color3.fromRGB(230, 190, 90), Weapon = "musket", Parrot = true },
 		Name = "Lookout Pip",
 		Title = "Crow's Nest Sharpshooter",
 		Rarity = "Common",
@@ -405,6 +880,7 @@ Units.List = {
 		},
 	},
 	Bo = {
+		Look = { Shirt = Color3.fromRGB(220, 210, 180), Coat = Color3.fromRGB(120, 80, 45), Pants = Color3.fromRGB(70, 60, 50), Hat = "bandana", HatColor = Color3.fromRGB(30, 30, 30), Beard = Color3.fromRGB(200, 90, 30), BeardStyle = "short", Weapon = "keg", Scale = 1.08 },
 		Name = "Barrel Bo",
 		Title = "Powder Keg Tosser",
 		Rarity = "Common",
@@ -424,6 +900,7 @@ Units.List = {
 
 	-- Rare
 	Marisol = {
+		Look = { Shirt = Color3.fromRGB(245, 240, 230), Coat = Color3.fromRGB(190, 30, 50), CoatTrim = Color3.fromRGB(255, 200, 60), Pants = Color3.fromRGB(30, 30, 35), Hat = "tricorn", HatColor = Color3.fromRGB(160, 20, 40), Feather = Color3.fromRGB(255, 255, 255), HairStyle = "long", Hair = Color3.fromRGB(25, 20, 20), Weapon = "twinsabers", Earring = true, Blush = true },
 		Name = "Marisol Twinblade",
 		Title = "Dual-Saber Duelist",
 		Rarity = "Rare",
@@ -440,6 +917,7 @@ Units.List = {
 		},
 	},
 	Hale = {
+		Look = { Shirt = Color3.fromRGB(200, 190, 170), Coat = Color3.fromRGB(80, 85, 95), Pants = Color3.fromRGB(60, 50, 40), Hat = "bandana", HatColor = Color3.fromRGB(70, 70, 80), Beard = Color3.fromRGB(30, 25, 20), Eyepatch = true, Angry = true, Weapon = "handcannon", Scale = 1.05 },
 		Name = "Gunner Hale",
 		Title = "Broadside Cannoneer",
 		Rarity = "Rare",
@@ -459,6 +937,7 @@ Units.List = {
 
 	-- Epic
 	Frostbeard = {
+		Look = { Skin = Color3.fromRGB(235, 225, 230), Shirt = Color3.fromRGB(220, 240, 255), Coat = Color3.fromRGB(120, 190, 235), CoatTrim = Color3.fromRGB(255, 255, 255), LongCoat = true, Pants = Color3.fromRGB(60, 80, 120), Hat = "captain", HatColor = Color3.fromRGB(70, 130, 190), HatTrim = Color3.fromRGB(230, 245, 255), Beard = Color3.fromRGB(245, 250, 255), BeardStyle = "long", Cape = Color3.fromRGB(235, 245, 255), GlowEyes = true, EyeColor = Color3.fromRGB(120, 220, 255), Weapon = "frostsword" },
 		Name = "Frostbeard",
 		Title = "Captain of the Frozen Sea",
 		Rarity = "Epic",
@@ -478,6 +957,7 @@ Units.List = {
 		},
 	},
 	Nyx = {
+		Look = { Shirt = Color3.fromRGB(60, 40, 110), Coat = Color3.fromRGB(80, 60, 170), LongCoat = true, Pants = Color3.fromRGB(40, 30, 70), Hat = "hood", HatColor = Color3.fromRGB(50, 35, 110), HairStyle = "long", Hair = Color3.fromRGB(200, 200, 255), GlowEyes = true, EyeColor = Color3.fromRGB(180, 160, 255), Accent = Color3.fromRGB(150, 130, 255), Weapon = "staff" },
 		Name = "Stormcaller Nyx",
 		Title = "Sea Witch of the Gale",
 		Rarity = "Epic",
@@ -497,6 +977,7 @@ Units.List = {
 
 	-- Legendary
 	Ada = {
+		Look = { Shirt = Color3.fromRGB(250, 245, 235), Coat = Color3.fromRGB(230, 170, 50), CoatTrim = Color3.fromRGB(120, 60, 20), Pants = Color3.fromRGB(90, 50, 30), Hat = "tricorn", HatColor = Color3.fromRGB(110, 60, 25), HatTrim = Color3.fromRGB(255, 220, 120), Feather = Color3.fromRGB(255, 120, 60), HairStyle = "ponytail", Hair = Color3.fromRGB(170, 60, 30), Sash = Color3.fromRGB(200, 40, 50), Weapon = "flag", Accent = Color3.fromRGB(20, 20, 20), Blush = true, Aura = Color3.fromRGB(255, 220, 110) },
 		Name = "Quartermaster Ada",
 		Title = "Sea Shanty Commander",
 		Rarity = "Legendary",
@@ -514,6 +995,7 @@ Units.List = {
 		},
 	},
 	Crimson = {
+		Look = { Shirt = Color3.fromRGB(240, 235, 225), Coat = Color3.fromRGB(150, 15, 25), CoatTrim = Color3.fromRGB(255, 200, 60), LongCoat = true, Epaulettes = Color3.fromRGB(255, 200, 60), Cuffs = Color3.fromRGB(255, 200, 60), Pants = Color3.fromRGB(25, 25, 30), Hat = "captain", HatColor = Color3.fromRGB(25, 20, 25), HatTrim = Color3.fromRGB(255, 200, 60), Feather = Color3.fromRGB(220, 30, 40), HairStyle = "long", Hair = Color3.fromRGB(20, 15, 15), Cape = Color3.fromRGB(120, 10, 20), Angry = true, Weapon = "greatsword", WeaponColor = Color3.fromRGB(60, 60, 70), Accent = Color3.fromRGB(255, 50, 50), Aura = Color3.fromRGB(255, 80, 80), Scale = 1.08 },
 		Name = "Admiral Crimson",
 		Title = "Scourge of the Seven Ports",
 		Rarity = "Legendary",
@@ -533,6 +1015,7 @@ Units.List = {
 
 	-- Mythic
 	Ironwake = {
+		Look = { Skin = Color3.fromRGB(225, 180, 140), Shirt = Color3.fromRGB(200, 190, 170), Coat = Color3.fromRGB(30, 30, 38), CoatTrim = Color3.fromRGB(255, 200, 60), LongCoat = true, Epaulettes = Color3.fromRGB(255, 200, 60), Cuffs = Color3.fromRGB(255, 200, 60), Pants = Color3.fromRGB(45, 40, 35), Hat = "captain", HatColor = Color3.fromRGB(20, 20, 25), HatTrim = Color3.fromRGB(255, 200, 60), Beard = Color3.fromRGB(120, 120, 125), BeardStyle = "long", Eyepatch = true, Angry = true, Cape = Color3.fromRGB(15, 15, 20), Weapon = "anchor", Accent = Color3.fromRGB(80, 200, 255), Aura = Color3.fromRGB(90, 200, 255), Scale = 1.15 },
 		Name = "Captain Ironwake",
 		Title = "The Unsinkable",
 		Rarity = "Mythic",
@@ -549,6 +1032,7 @@ Units.List = {
 		},
 	},
 	TideEmpress = {
+		Look = { Skin = Color3.fromRGB(200, 235, 230), Shirt = Color3.fromRGB(230, 255, 250), Coat = Color3.fromRGB(20, 160, 160), CoatTrim = Color3.fromRGB(255, 220, 120), LongCoat = true, Pants = Color3.fromRGB(15, 110, 120), Boots = Color3.fromRGB(10, 80, 90), Hat = "crown", HairStyle = "long", Hair = Color3.fromRGB(60, 220, 210), Cape = Color3.fromRGB(140, 240, 230), GlowEyes = true, EyeColor = Color3.fromRGB(60, 240, 230), Weapon = "trident", Accent = Color3.fromRGB(60, 240, 230), Aura = Color3.fromRGB(80, 255, 240), Blush = true, Scale = 1.1 },
 		Name = "The Tide Empress",
 		Title = "Queen Beneath the Waves",
 		Rarity = "Mythic",
@@ -607,7 +1091,7 @@ return Units
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="10">
+      <Item class="ModuleScript" referent="11">
         <Properties>
           <string name="Name">Waves</string>
           <string name="Source"><![CDATA[-- Wave generator. Tweak these numbers to balance difficulty and rewards.
@@ -648,11 +1132,11 @@ return Waves
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="11">
+  <Item class="ServerScriptService" referent="12">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Script" referent="12">
+    <Item class="Script" referent="13">
       <Properties>
         <string name="Name">Server</string>
         <token name="RunContext">0</token>
@@ -685,7 +1169,7 @@ end
 DataService.init()
 ]]></string>
       </Properties>
-      <Item class="ModuleScript" referent="13">
+      <Item class="ModuleScript" referent="14">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[-- Loads, caches and saves player data (gems, units, pity counters, purchase history).
@@ -924,11 +1408,12 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="14">
+      <Item class="ModuleScript" referent="15">
         <Properties>
           <string name="Name">GameService</string>
           <string name="Source"><![CDATA[-- Runs the match: waves, enemy movement, tower placement/attacks, cash and gem rewards.
 local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -942,6 +1427,7 @@ local Enemies = require(Shared.Enemies)
 local Waves = require(Shared.Waves)
 local GameConfig = require(Shared.GameConfig)
 local PathUtil = require(Shared.PathUtil)
+local CharacterModels = require(Shared.CharacterModels)
 local MapBuilder = require(script.Parent.MapBuilder)
 
 local GameService = {}
@@ -1061,6 +1547,55 @@ local function beam(from: Vector3, to: Vector3, color: Color3, width: number?)
 	Debris:AddItem(p, 0.12)
 end
 
+local function lightning(from: Vector3, to: Vector3, color: Color3)
+	-- Jagged bolt made of short jittered segments.
+	local segments = 5
+	local previous = from
+	for i = 1, segments do
+		local t = i / segments
+		local point = from:Lerp(to, t)
+		if i < segments then
+			point += Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 1.6
+		end
+		beam(previous, point, color, 0.22)
+		previous = point
+	end
+end
+
+local function explosion(position: Vector3, radius: number)
+	local e = Instance.new("Explosion")
+	e.Position = position
+	e.BlastRadius = radius
+	e.BlastPressure = 0
+	e.DestroyJointRadiusPercent = 0
+	e.ExplosionType = Enum.ExplosionType.NoCraters
+	e.Parent = Workspace
+end
+
+local function ring(position: Vector3, radius: number, color: Color3, material: Enum.Material?)
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Shape = Enum.PartType.Cylinder
+	p.Material = material or Enum.Material.Neon
+	p.Color = color
+	p.Transparency = 0.3
+	p.Size = Vector3.new(0.3, 1, 1)
+	p.CFrame = CFrame.new(position) * CFrame.Angles(0, 0, math.rad(90))
+	p.Parent = Workspace
+	TweenService:Create(p, TweenInfo.new(0.3), { Size = Vector3.new(0.3, radius * 2, radius * 2), Transparency = 1 }):Play()
+	Debris:AddItem(p, 0.35)
+end
+
+local function popup(ownerId: number, position: Vector3, text: string)
+	local player = Players:GetPlayerByUserId(ownerId)
+	if player then
+		Net.event("Popup"):FireClient(player, position, text)
+	end
+end
+
 local function burst(position: Vector3, radius: number, color: Color3)
 	local p = Instance.new("Part")
 	p.Anchored = true
@@ -1081,38 +1616,60 @@ end
 -- Enemies
 ---------------------------------------------------------------------------
 
+local function modelHeight(look): number
+	return (if look.Kind == "Kraken" then 10 else 6.8) * (look.Scale or 1)
+end
+
 local function spawnEnemy(enemyId: string, healthMult: number)
 	local def = Enemies[enemyId]
-	local part = Instance.new("Part")
-	part.Name = def.Name
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.Size = def.Size
-	part.Color = def.Color
-	part.Material = if enemyId == "Kraken" then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	local look = def.Look
+	local position, direction = pathPosition(0)
+	local model = CharacterModels.build(look, CFrame.lookAt(position, position + direction), { Weld = true })
+	model.Name = def.Name
+	local root = model.PrimaryPart
 
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromOffset(60, 8)
-	gui.StudsOffset = Vector3.new(0, def.Size.Y / 2 + 1, 0)
+	gui.Size = UDim2.fromOffset(70, 18)
+	gui.StudsOffset = Vector3.new(0, modelHeight(look) - 2.5 * (look.Scale or 1) + 0.8, 0)
 	gui.AlwaysOnTop = true
-	gui.Parent = part
+	gui.MaxDistance = 150
+	gui.Parent = root
 	local back = Instance.new("Frame")
-	back.Size = UDim2.fromScale(1, 1)
+	back.Size = UDim2.new(1, 0, 0, 8)
+	back.Position = UDim2.new(0, 0, 1, -8)
 	back.BackgroundColor3 = Color3.fromRGB(40, 0, 0)
 	back.BorderSizePixel = 0
 	back.Parent = gui
+	local backCorner = Instance.new("UICorner")
+	backCorner.CornerRadius = UDim.new(0, 4)
+	backCorner.Parent = back
 	local fill = Instance.new("Frame")
 	fill.Size = UDim2.fromScale(1, 1)
-	fill.BackgroundColor3 = Color3.fromRGB(90, 230, 90)
+	fill.BackgroundColor3 = if enemyId == "Kraken" then Color3.fromRGB(230, 80, 200) else Color3.fromRGB(90, 230, 90)
 	fill.BorderSizePixel = 0
 	fill.Parent = back
+	local fillCorner = Instance.new("UICorner")
+	fillCorner.CornerRadius = UDim.new(0, 4)
+	fillCorner.Parent = fill
+	if enemyId == "Kraken" then
+		local name = Instance.new("TextLabel")
+		name.Size = UDim2.new(1, 0, 0, 10)
+		name.BackgroundTransparency = 1
+		name.Text = "BOSS"
+		name.Font = Enum.Font.FredokaOne
+		name.TextScaled = true
+		name.TextColor3 = Color3.fromRGB(255, 120, 220)
+		name.TextStrokeTransparency = 0.2
+		name.Parent = gui
+		gui.Size = UDim2.fromOffset(140, 22)
+	end
 
 	local health = math.floor(def.Health * healthMult)
 	local enemy = {
 		Def = def,
-		Part = part,
+		Model = model,
+		Part = root,
+		Scale = look.Scale or 1,
 		Fill = fill,
 		Health = health,
 		MaxHealth = health,
@@ -1121,9 +1678,7 @@ local function spawnEnemy(enemyId: string, healthMult: number)
 		SlowFactor = 1,
 		Dead = false,
 	}
-	local position = pathPosition(0)
-	part.CFrame = CFrame.new(position + Vector3.new(0, def.Size.Y / 2, 0))
-	part.Parent = enemyFolder
+	model.Parent = enemyFolder
 	table.insert(state.Enemies, enemy)
 end
 
@@ -1134,9 +1689,15 @@ local function damageEnemy(enemy, amount: number, tower)
 	enemy.Health -= amount
 	if enemy.Health <= 0 then
 		enemy.Dead = true
-		enemy.Part:Destroy()
+		local position = enemy.Part.Position
+		burst(position, 2 * enemy.Scale, Color3.fromRGB(255, 255, 255))
+		if enemy.Def.Look.Kind == "Kraken" then
+			explosion(position, 12)
+		end
+		enemy.Model:Destroy()
 		if tower then
 			addCash(tower.OwnerId, enemy.Def.Reward)
+			popup(tower.OwnerId, position + Vector3.new(0, 3, 0), ("+%d 🪙"):format(enemy.Def.Reward))
 		end
 	else
 		enemy.Fill.Size = UDim2.fromScale(math.max(enemy.Health / enemy.MaxHealth, 0), 1)
@@ -1147,7 +1708,7 @@ local function clearEnemies()
 	for _, enemy in state.Enemies do
 		if not enemy.Dead then
 			enemy.Dead = true
-			enemy.Part:Destroy()
+			enemy.Model:Destroy()
 		end
 	end
 	table.clear(state.Enemies)
@@ -1158,7 +1719,21 @@ end
 ---------------------------------------------------------------------------
 
 local function towerLabelText(tower): string
-	return ("%s  Lv %d"):format(Units.List[tower.UnitId].Name, tower.Level + 1)
+	local def = Units.List[tower.UnitId]
+	return ("%s %s"):format(def.Name, string.rep("★", tower.Level + 1))
+end
+
+local function addSparkles(part: BasePart, color: Color3)
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Color = ColorSequence.new(color)
+	emitter.LightEmission = 1
+	emitter.Size = NumberSequence.new(0.3, 0)
+	emitter.Lifetime = NumberRange.new(0.8, 1.4)
+	emitter.Rate = 14
+	emitter.Speed = NumberRange.new(2, 4)
+	emitter.SpreadAngle = Vector2.new(30, 30)
+	emitter.EmissionDirection = Enum.NormalId.Top
+	emitter.Parent = part
 end
 
 local function buildTowerModel(tower)
@@ -1173,6 +1748,7 @@ local function buildTowerModel(tower)
 		local p = Instance.new("Part")
 		p.Anchored = true
 		p.CanCollide = false
+		p.CanTouch = false
 		p.TopSurface = Enum.SurfaceType.Smooth
 		p.BottomSurface = Enum.SurfaceType.Smooth
 		for key, value in props do
@@ -1182,40 +1758,51 @@ local function buildTowerModel(tower)
 		return p
 	end
 
-	piece({
+	-- Wooden pedestal with a glowing rarity ring.
+	local pedestal = piece({
 		Name = "Pedestal",
 		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(0.6, 4, 4),
-		CFrame = CFrame.new(pos + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		Size = Vector3.new(0.5, 4.4, 4.4),
+		CFrame = CFrame.new(pos + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(110, 75, 45),
+		Material = Enum.Material.WoodPlanks,
+	})
+	piece({
+		Name = "RarityRing",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.15, 4.7, 4.7),
+		CFrame = CFrame.new(pos + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.rad(90)),
 		Color = rarityColor,
 		Material = Enum.Material.Neon,
 	})
-	local body = piece({
-		Name = "Body",
-		Size = Vector3.new(2, 3, 1.4),
-		CFrame = CFrame.new(pos + Vector3.new(0, 2.1, 0)),
-		Color = def.Color,
-	})
-	piece({
-		Name = "Head",
-		Shape = Enum.PartType.Ball,
-		Size = Vector3.new(1.6, 1.6, 1.6),
-		CFrame = CFrame.new(pos + Vector3.new(0, 4.4, 0)),
-		Color = Color3.fromRGB(255, 220, 180),
-	})
-	piece({
-		Name = "Hat",
-		Size = Vector3.new(2.4, 0.5, 1.6),
-		CFrame = CFrame.new(pos + Vector3.new(0, 5.3, 0)),
-		Color = Color3.fromRGB(25, 25, 30),
-	})
-	model.PrimaryPart = body
+	model.PrimaryPart = pedestal
+
+	if def.Attack == "Buff" then
+		-- Faint aura showing who gets boosted.
+		piece({
+			Name = "BuffAura",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.1, def.Range * 2, def.Range * 2),
+			CFrame = CFrame.new(pos + Vector3.new(0, 0.08, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = rarityColor,
+			Material = Enum.Material.Neon,
+			Transparency = 0.85,
+			CanQuery = false,
+			CastShadow = false,
+		})
+	end
+
+	-- Face the start of the path by default.
+	local facing = CFrame.lookAt(pos + Vector3.new(0, 0.5, 0), Vector3.new(waypoints[1].X, pos.Y + 0.5, waypoints[1].Z))
+	local character = CharacterModels.build(def.Look, facing, { Weld = true, CanQuery = true })
+	character.Parent = model
+	local root = character.PrimaryPart
 
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromOffset(160, 24)
-	gui.StudsOffset = Vector3.new(0, 4.5, 0)
+	gui.Size = UDim2.fromOffset(170, 26)
+	gui.StudsOffset = Vector3.new(0, 5.2 * (def.Look.Scale or 1), 0)
 	gui.MaxDistance = 120
-	gui.Parent = body
+	gui.Parent = root
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
@@ -1233,7 +1820,16 @@ local function buildTowerModel(tower)
 	model.Parent = towerFolder
 
 	tower.Model = model
+	tower.Root = root
 	tower.Label = label
+end
+
+local function faceTarget(tower, target: Vector3)
+	local root = tower.Root
+	if root then
+		local p = root.Position
+		root.CFrame = CFrame.lookAt(p, Vector3.new(target.X, p.Y, target.Z))
+	end
 end
 
 local function removeTower(tower)
@@ -1299,30 +1895,42 @@ local function attack(tower, target, now: number)
 	local stats = tower.Stats
 	local def = Units.List[tower.UnitId]
 	local damage = stats.Damage * damageMultiplier(tower)
-	local muzzle = tower.Position + Vector3.new(0, 4, 0)
+	local muzzle = tower.Position + Vector3.new(0, 2.5, 0)
 	local color = def.Color
+	local targetPos = target.Part.Position
+
+	faceTarget(tower, targetPos)
 
 	if def.Attack == "Single" then
-		beam(muzzle, target.Part.Position, color)
+		beam(muzzle, targetPos, color, if def.Rarity == "Mythic" then 0.7 else 0.3)
+		burst(targetPos, 1, color)
 		damageEnemy(target, damage, tower)
-	elseif def.Attack == "Splash" or def.Attack == "Slow" then
-		local center = target.Part.Position
-		beam(muzzle, center, color, 0.5)
-		burst(center, stats.Splash, color)
-		for _, enemy in enemiesNear(center, stats.Splash) do
-			if def.Attack == "Slow" then
-				enemy.SlowUntil = now + stats.SlowTime
-				enemy.SlowFactor = math.min(enemy.SlowFactor, 1 - stats.Slow)
-			end
+	elseif def.Attack == "Splash" then
+		beam(muzzle, targetPos, Color3.fromRGB(40, 40, 40), 0.6)
+		explosion(targetPos, stats.Splash * 0.6)
+		ring(targetPos, stats.Splash, Color3.fromRGB(255, 150, 50))
+		for _, enemy in enemiesNear(targetPos, stats.Splash) do
+			damageEnemy(enemy, damage, tower)
+		end
+	elseif def.Attack == "Slow" then
+		beam(muzzle, targetPos, Color3.fromRGB(170, 230, 255), 0.4)
+		ring(targetPos, stats.Splash, Color3.fromRGB(170, 230, 255), Enum.Material.Ice)
+		burst(targetPos, stats.Splash * 0.5, Color3.fromRGB(200, 240, 255))
+		for _, enemy in enemiesNear(targetPos, stats.Splash) do
+			enemy.SlowUntil = now + stats.SlowTime
+			enemy.SlowFactor = math.min(enemy.SlowFactor, 1 - stats.Slow)
 			damageEnemy(enemy, damage, tower)
 		end
 	elseif def.Attack == "Chain" then
+		local boltColor = def.Look.Accent or color
 		local hit = { [target] = true }
 		local current = target
-		local from = muzzle
+		local from = muzzle + Vector3.new(0, 3, 0)
 		for _ = 0, stats.Chains do
-			beam(from, current.Part.Position, color, 0.25)
-			from = current.Part.Position
+			local to = current.Part.Position
+			lightning(from, to, boltColor)
+			burst(to, 0.8, boltColor)
+			from = to
 			damageEnemy(current, damage, tower)
 			damage *= CHAIN_FALLOFF
 			local nextTarget, nextDistance = nil, math.huge
@@ -1369,7 +1977,8 @@ local function step(dt: number)
 			enemy.Distance += enemy.Def.Speed * enemy.SlowFactor * dt
 			if enemy.Distance >= totalLength then
 				enemy.Dead = true
-				enemy.Part:Destroy()
+				explosion(enemy.Part.Position, 4)
+				enemy.Model:Destroy()
 				state.BaseHealth = math.max(state.BaseHealth - enemy.Def.BaseDamage, 0)
 				broadcast()
 				if state.BaseHealth <= 0 then
@@ -1378,8 +1987,13 @@ local function step(dt: number)
 				end
 			else
 				local position, direction = pathPosition(enemy.Distance)
-				local center = position + Vector3.new(0, enemy.Def.Size.Y / 2, 0)
-				enemy.Part.CFrame = CFrame.lookAt(center, center + direction)
+				-- Bobbing waddle as they march.
+				local phase = enemy.Distance * 1.3
+				local bob = math.abs(math.sin(phase)) * 0.35 * enemy.Scale
+				local sway = math.sin(phase) * 0.08
+				enemy.Part.CFrame = CFrame.lookAt(position, position + direction)
+					* CFrame.new(0, 2.5 * enemy.Scale + bob, 0)
+					* CFrame.Angles(0, 0, sway)
 			end
 		end
 	end
@@ -1531,6 +2145,9 @@ local function placeTower(player: Player, uid: any, position: any)
 	if PathUtil.distanceToPath(snapped, waypoints) < GameConfig.PathClearance then
 		return { ok = false, message = "Too close to the path." }
 	end
+	if PathUtil.isBlocked(map, snapped) then
+		return { ok = false, message = "Something's in the way there." }
+	end
 	for _, tower in state.Towers do
 		if PathUtil.flatDistance(tower.Position, snapped) < GameConfig.TowerSpacing then
 			return { ok = false, message = "Too close to another tower." }
@@ -1551,6 +2168,7 @@ local function placeTower(player: Player, uid: any, position: any)
 	state.NextTowerId += 1
 	state.Towers[tower.Id] = tower
 	buildTowerModel(tower)
+	ring(snapped + Vector3.new(0, 0.5, 0), 4, Rarities.Info[def.Rarity].Color)
 	sendMatch(player)
 	return { ok = true, towerId = tower.Id }
 end
@@ -1581,6 +2199,10 @@ local function upgradeTower(player: Player, towerId: any)
 	tower.Stats = Units.getStats(tower.UnitId, tower.Level)
 	tower.Model:SetAttribute("Level", tower.Level)
 	tower.Label.Text = towerLabelText(tower)
+	ring(tower.Position + Vector3.new(0, 0.5, 0), 4, Color3.fromRGB(255, 220, 80))
+	if not Units.upgradeCost(tower.UnitId, tower.Level) and tower.Root then
+		addSparkles(tower.Root, Color3.fromRGB(255, 220, 80))
+	end
 	sendMatch(player)
 	return { ok = true, level = tower.Level }
 end
@@ -1645,15 +2267,16 @@ return GameService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="15">
+      <Item class="ModuleScript" referent="16">
         <Properties>
           <string name="Name">MapBuilder</string>
-          <string name="Source"><![CDATA[-- Builds a starter pirate island if the place has no Workspace.Map yet.
+          <string name="Source"><![CDATA[-- Builds a detailed starter pirate island if the place has no Workspace.Map yet.
 --
 -- To use your own map instead, make a Model named "Map" in Workspace containing:
 --   Ground    - a Part towers can be placed on
 --   Waypoints - a Folder of Parts named "1", "2", "3"... that enemies walk through in order
---   Base      - (optional) the treasure enemies are attacking
+--   Blockers  - (optional) a Folder of invisible Parts where towers can't be placed
+local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 
 local MapBuilder = {}
@@ -1671,147 +2294,515 @@ local PATH_POINTS = {
 local GROUND_TOP = 1
 local PATH_WIDTH = 8
 
-local function part(props)
-	local p = Instance.new("Part")
+local SAND = Color3.fromRGB(232, 208, 150)
+local WOOD = Color3.fromRGB(120, 80, 45)
+local DARK_WOOD = Color3.fromRGB(80, 52, 32)
+local GOLD = Color3.fromRGB(255, 200, 50)
+local IRON = Color3.fromRGB(50, 50, 55)
+
+local rng = Random.new(7)
+
+local function part(parent: Instance, props)
+	local p = Instance.new(props.Class or "Part")
+	props.Class = nil
 	p.Anchored = true
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	for key, value in props do
 		p[key] = value
 	end
+	p.Parent = parent
 	return p
 end
 
-function MapBuilder.getOrBuild(): Model
-	local existing = Workspace:FindFirstChild("Map")
-	if existing and existing:FindFirstChild("Ground") and existing:FindFirstChild("Waypoints") then
-		return existing
+-- Decorations ignore mouse raycasts so they never get in the way of placing towers.
+local function deco(parent: Instance, props)
+	if props.CanQuery == nil then
+		props.CanQuery = false
 	end
+	return part(parent, props)
+end
 
-	local map = Instance.new("Model")
-	map.Name = "Map"
+local function cylinderUp(parent, name, height, diameter, position, color, material)
+	return deco(parent, {
+		Name = name,
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(height, diameter, diameter),
+		CFrame = CFrame.new(position) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = color,
+		Material = material or Enum.Material.SmoothPlastic,
+	})
+end
 
-	part({
-		Name = "Sea",
-		Size = Vector3.new(600, 1, 600),
-		Position = Vector3.new(0, -0.6, 0),
-		Color = Color3.fromRGB(30, 110, 170),
-		Material = Enum.Material.Glass,
-		Transparency = 0.15,
+local function blocker(map: Model, position: Vector3, size: Vector3)
+	part(map:FindFirstChild("Blockers"), {
+		Name = "Blocker",
+		Size = size,
+		Position = Vector3.new(position.X, GROUND_TOP + size.Y / 2, position.Z),
+		Transparency = 1,
+		CanCollide = false,
 		CanQuery = false,
-		Parent = map,
+		CanTouch = false,
 	})
+end
 
-	local ground = part({
-		Name = "Ground",
-		Size = Vector3.new(230, 1, 190),
-		Position = Vector3.new(0, GROUND_TOP - 0.5, 0),
-		Color = Color3.fromRGB(225, 200, 140),
-		Material = Enum.Material.Sand,
-		Parent = map,
-	})
-	map.PrimaryPart = ground
+---------------------------------------------------------------------------
+-- Props
+---------------------------------------------------------------------------
 
-	local waypoints = Instance.new("Folder")
-	waypoints.Name = "Waypoints"
-	waypoints.Parent = map
-
-	local points = {}
-	for i, xz in PATH_POINTS do
-		local position = Vector3.new(xz[1], GROUND_TOP, xz[2])
-		points[i] = position
-		part({
-			Name = tostring(i),
-			Size = Vector3.new(1, 1, 1),
-			Position = position,
-			Transparency = 1,
-			CanCollide = false,
-			CanQuery = false,
-			Parent = waypoints,
+local function palmTree(parent, base: Vector3, lean: number)
+	local tree = Instance.new("Model")
+	tree.Name = "PalmTree"
+	tree.Parent = parent
+	local position = base
+	local tilt = 0
+	for i = 1, 7 do
+		local segment = 2
+		tilt += lean
+		local cf = CFrame.new(position) * CFrame.Angles(0, 0, math.rad(tilt)) * CFrame.new(0, segment / 2, 0)
+		deco(tree, {
+			Name = "Trunk",
+			Size = Vector3.new(1.6 - i * 0.08, segment + 0.1, 1.6 - i * 0.08),
+			CFrame = cf,
+			Color = if i % 2 == 0 then Color3.fromRGB(140, 100, 60) else Color3.fromRGB(120, 85, 50),
+			Material = Enum.Material.Wood,
+		})
+		position = (cf * CFrame.new(0, segment / 2, 0)).Position
+	end
+	for i = 0, 7 do
+		local angle = i * math.pi / 4
+		local leafCf = CFrame.new(position)
+			* CFrame.Angles(0, angle, 0)
+			* CFrame.Angles(math.rad(-28), 0, 0)
+			* CFrame.new(0, 0, -3)
+		deco(tree, {
+			Name = "Leaf",
+			Size = Vector3.new(1.6, 0.25, 6),
+			CFrame = leafCf,
+			Color = if i % 2 == 0 then Color3.fromRGB(60, 160, 60) else Color3.fromRGB(80, 180, 70),
+			Material = Enum.Material.Grass,
+		})
+		deco(tree, {
+			Name = "LeafTip",
+			Size = Vector3.new(1.2, 0.2, 2.5),
+			CFrame = leafCf * CFrame.new(0, -0.5, -3.8) * CFrame.Angles(math.rad(-25), 0, 0),
+			Color = Color3.fromRGB(70, 170, 65),
+			Material = Enum.Material.Grass,
 		})
 	end
-
-	-- Boardwalk path between waypoints.
-	for i = 1, #points - 1 do
-		local a, b = points[i], points[i + 1]
-		local length = (b - a).Magnitude + PATH_WIDTH
-		local mid = (a + b) / 2
-		part({
-			Name = "Path",
-			Size = Vector3.new(PATH_WIDTH, 0.3, length),
-			CFrame = CFrame.lookAt(mid, b) + Vector3.new(0, 0.15, 0),
-			Color = Color3.fromRGB(120, 80, 45),
-			Material = Enum.Material.WoodPlanks,
-			CanCollide = false,
-			Parent = map,
+	for i = 0, 2 do
+		local angle = i * math.pi * 2 / 3
+		deco(tree, {
+			Name = "Coconut",
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.one * 0.9,
+			Position = position + Vector3.new(math.sin(angle) * 0.6, -0.6, math.cos(angle) * 0.6),
+			Color = Color3.fromRGB(95, 60, 30),
 		})
 	end
+end
 
-	-- Enemy landing ship at the start.
-	part({
-		Name = "Spawn",
-		Size = Vector3.new(10, 4, 14),
-		Position = points[1] + Vector3.new(-6, 2, 0),
-		Color = Color3.fromRGB(90, 60, 40),
-		Material = Enum.Material.Wood,
-		CanQuery = false,
-		Parent = map,
-	})
+local function rock(parent, position: Vector3, size: number)
+	for i = 1, 3 do
+		deco(parent, {
+			Name = "Rock",
+			Size = Vector3.new(size * rng:NextNumber(0.6, 1.1), size * rng:NextNumber(0.4, 0.8), size * rng:NextNumber(0.6, 1.1)),
+			CFrame = CFrame.new(position + Vector3.new(rng:NextNumber(-1, 1) * size * 0.4, size * 0.2, rng:NextNumber(-1, 1) * size * 0.4))
+				* CFrame.Angles(rng:NextNumber(0, 0.6), rng:NextNumber(0, 6), rng:NextNumber(0, 0.6)),
+			Color = if i == 1 then Color3.fromRGB(120, 120, 125) else Color3.fromRGB(100, 100, 108),
+			Material = Enum.Material.Slate,
+		})
+	end
+end
 
-	-- The treasure chest being defended.
-	local base = part({
-		Name = "Base",
-		Size = Vector3.new(8, 6, 6),
-		Position = points[#points] + Vector3.new(-6, 3, 0),
-		Color = Color3.fromRGB(255, 200, 40),
-		Material = Enum.Material.Neon,
-		CanQuery = false,
-		Parent = map,
-	})
-	local label = Instance.new("BillboardGui")
-	label.Size = UDim2.fromOffset(200, 40)
-	label.StudsOffset = Vector3.new(0, 6, 0)
-	label.AlwaysOnTop = true
-	label.Parent = base
+local function crate(parent, position: Vector3, size: number, spin: number)
+	local cf = CFrame.new(position + Vector3.new(0, size / 2, 0)) * CFrame.Angles(0, math.rad(spin), 0)
+	deco(parent, { Name = "Crate", Size = Vector3.one * size, CFrame = cf, Color = WOOD, Material = Enum.Material.WoodPlanks })
+	deco(parent, { Name = "CrateBand", Size = Vector3.new(size + 0.1, 0.3, size + 0.1), CFrame = cf * CFrame.new(0, size * 0.3, 0), Color = DARK_WOOD, Material = Enum.Material.Wood })
+	deco(parent, { Name = "CrateBand", Size = Vector3.new(size + 0.1, 0.3, size + 0.1), CFrame = cf * CFrame.new(0, -size * 0.3, 0), Color = DARK_WOOD, Material = Enum.Material.Wood })
+end
+
+local function barrel(parent, position: Vector3)
+	local center = position + Vector3.new(0, 1.3, 0)
+	cylinderUp(parent, "Barrel", 2.6, 2, center, Color3.fromRGB(140, 95, 55), Enum.Material.Wood)
+	cylinderUp(parent, "BarrelBand", 0.25, 2.08, center + Vector3.new(0, 0.85, 0), IRON, Enum.Material.Metal)
+	cylinderUp(parent, "BarrelBand", 0.25, 2.08, center - Vector3.new(0, 0.85, 0), IRON, Enum.Material.Metal)
+end
+
+local function torch(parent, position: Vector3)
+	deco(parent, { Name = "TorchPost", Size = Vector3.new(0.5, 5, 0.5), Position = position + Vector3.new(0, 2.5, 0), Color = DARK_WOOD, Material = Enum.Material.Wood })
+	local bowl = cylinderUp(parent, "TorchBowl", 0.6, 1.2, position + Vector3.new(0, 5.2, 0), IRON, Enum.Material.Metal)
+	local fire = Instance.new("Fire")
+	fire.Size = 3
+	fire.Heat = 6
+	fire.Color = Color3.fromRGB(255, 140, 40)
+	fire.SecondaryColor = Color3.fromRGB(255, 220, 90)
+	fire.Parent = bowl
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 160, 70)
+	light.Range = 16
+	light.Brightness = 1.5
+	light.Parent = bowl
+end
+
+local function flag(parent, base: Vector3, height: number, clothColor: Color3)
+	deco(parent, { Name = "FlagPole", Size = Vector3.new(0.4, height, 0.4), Position = base + Vector3.new(0, height / 2, 0), Color = DARK_WOOD, Material = Enum.Material.Wood })
+	local clothCenter = base + Vector3.new(2.2, height - 1.6, 0)
+	deco(parent, { Name = "Flag", Size = Vector3.new(4, 2.8, 0.1), Position = clothCenter, Color = clothColor, Material = Enum.Material.Fabric })
+	deco(parent, { Name = "FlagSkull", Size = Vector3.new(1, 1, 0.12), Position = clothCenter + Vector3.new(0, 0.3, 0), Color = Color3.new(1, 1, 1) })
+	deco(parent, { Name = "FlagBone", Size = Vector3.new(2.2, 0.25, 0.12), CFrame = CFrame.new(clothCenter + Vector3.new(0, -0.6, 0)) * CFrame.Angles(0, 0, math.rad(25)), Color = Color3.new(1, 1, 1) })
+	deco(parent, { Name = "FlagBone", Size = Vector3.new(2.2, 0.25, 0.12), CFrame = CFrame.new(clothCenter + Vector3.new(0, -0.6, 0)) * CFrame.Angles(0, 0, math.rad(-25)), Color = Color3.new(1, 1, 1) })
+end
+
+-- The Royal Armada's warship, moored off the island where enemies land.
+local function warship(parent, center: Vector3)
+	local ship = Instance.new("Model")
+	ship.Name = "ArmadaWarship"
+	ship.Parent = parent
+	local hullColor = Color3.fromRGB(70, 45, 30)
+	local stripe = Color3.fromRGB(40, 70, 160)
+
+	deco(ship, { Name = "Hull", Size = Vector3.new(12, 6, 34), Position = center + Vector3.new(0, 0, 0), Color = hullColor, Material = Enum.Material.WoodPlanks })
+	deco(ship, { Name = "HullStripe", Size = Vector3.new(12.2, 0.8, 34.2), Position = center + Vector3.new(0, 1.8, 0), Color = stripe })
+	deco(ship, { Class = "WedgePart", Name = "Bow", Size = Vector3.new(12, 6, 8), CFrame = CFrame.new(center + Vector3.new(0, 0, 21)), Color = hullColor, Material = Enum.Material.WoodPlanks })
+	deco(ship, { Name = "Deck", Size = Vector3.new(11.4, 0.4, 33.4), Position = center + Vector3.new(0, 3.1, 0), Color = Color3.fromRGB(160, 115, 70), Material = Enum.Material.WoodPlanks })
+	deco(ship, { Name = "SternCastle", Size = Vector3.new(12, 4, 9), Position = center + Vector3.new(0, 5, -12.5), Color = hullColor, Material = Enum.Material.WoodPlanks })
+	deco(ship, { Name = "SternRail", Size = Vector3.new(12.2, 0.6, 9.2), Position = center + Vector3.new(0, 7.2, -12.5), Color = GOLD, Material = Enum.Material.Metal })
+	for _, side in { -1, 1 } do
+		deco(ship, { Name = "Rail", Size = Vector3.new(0.5, 1.2, 25), Position = center + Vector3.new(5.8 * side, 3.9, 3), Color = DARK_WOOD, Material = Enum.Material.Wood })
+	end
+	for i, z in { -2, 9 } do
+		local mastHeight = if i == 1 then 26 else 22
+		cylinderUp(ship, "Mast", mastHeight, 1.1, center + Vector3.new(0, 3 + mastHeight / 2, z), DARK_WOOD, Enum.Material.Wood)
+		deco(ship, { Name = "Yard", Size = Vector3.new(14, 0.5, 0.5), Position = center + Vector3.new(0, 3 + mastHeight * 0.75, z), Color = DARK_WOOD, Material = Enum.Material.Wood })
+		deco(ship, { Name = "Sail", Size = Vector3.new(12.5, mastHeight * 0.45, 0.3), CFrame = CFrame.new(center + Vector3.new(0, 3 + mastHeight * 0.5, z + 0.6)) * CFrame.Angles(math.rad(-6), 0, 0), Color = Color3.fromRGB(245, 240, 230), Material = Enum.Material.Fabric })
+		deco(ship, { Name = "SailEmblem", Size = Vector3.new(3, 3, 0.35), CFrame = CFrame.new(center + Vector3.new(0, 3 + mastHeight * 0.5, z + 0.45)) * CFrame.Angles(math.rad(-6), 0, math.rad(45)), Color = stripe })
+		cylinderUp(ship, "CrowsNest", 1.2, 3, center + Vector3.new(0, 3 + mastHeight - 2, z), DARK_WOOD, Enum.Material.Wood)
+		deco(ship, { Name = "Pennant", Size = Vector3.new(0.1, 1.5, 3.5), Position = center + Vector3.new(0, 3 + mastHeight + 0.5, z + 1.8), Color = stripe, Material = Enum.Material.Fabric })
+	end
+	-- Cannons poking out of the side facing the island.
+	for _, z in { -8, -2, 4, 10 } do
+		deco(ship, { Name = "GunPort", Size = Vector3.new(0.2, 1.6, 1.6), Position = center + Vector3.new(6.05, 0.4, z), Color = Color3.fromRGB(20, 20, 20) })
+		deco(ship, {
+			Name = "Cannon",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(2.4, 0.9, 0.9),
+			Position = center + Vector3.new(6.8, 0.4, z),
+			Color = IRON,
+			Material = Enum.Material.Metal,
+		})
+	end
+	return ship
+end
+
+local function treasureFort(parent, map: Model, chestPos: Vector3)
+	local fort = Instance.new("Model")
+	fort.Name = "TreasureFort"
+	fort.Parent = parent
+
+	-- Log palisade on three sides, open toward the path.
+	local x0, x1 = chestPos.X - 12, chestPos.X + 10
+	local z0, z1 = chestPos.Z - 9, chestPos.Z + 9
+	local function logLine(from: Vector3, to: Vector3)
+		local count = math.floor((to - from).Magnitude / 1.3)
+		for i = 0, count do
+			local p = from:Lerp(to, i / count)
+			local height = 6 + (i % 2) * 0.8
+			cylinderUp(fort, "Log", height, 1.3, Vector3.new(p.X, GROUND_TOP + height / 2, p.Z), if i % 2 == 0 then WOOD else DARK_WOOD, Enum.Material.Wood)
+			deco(fort, { Class = "WedgePart", Name = "LogPoint", Size = Vector3.new(1.2, 0.9, 1.2), Position = Vector3.new(p.X, GROUND_TOP + height + 0.45, p.Z), Color = DARK_WOOD, Material = Enum.Material.Wood })
+		end
+	end
+	logLine(Vector3.new(x0, 0, z0), Vector3.new(x1, 0, z0))
+	logLine(Vector3.new(x0, 0, z1), Vector3.new(x1, 0, z1))
+	logLine(Vector3.new(x0, 0, z0), Vector3.new(x0, 0, z1))
+	torch(fort, Vector3.new(x1 + 1.5, GROUND_TOP, z0 + 2))
+	torch(fort, Vector3.new(x1 + 1.5, GROUND_TOP, z1 - 2))
+	flag(fort, Vector3.new(x0 + 2, GROUND_TOP, z1 - 2), 16, Color3.fromRGB(15, 15, 15))
+	blocker(map, Vector3.new((x0 + x1) / 2, 0, chestPos.Z), Vector3.new(x1 - x0 + 4, 6, z1 - z0 + 4))
+
+	-- The treasure chest, overflowing with gold.
+	local base = chestPos
+	deco(fort, { Name = "Base", Size = Vector3.new(6, 3, 4), Position = base + Vector3.new(0, 1.5, 0), Color = Color3.fromRGB(130, 75, 35), Material = Enum.Material.WoodPlanks })
+	for _, x in { -2.2, 0, 2.2 } do
+		deco(fort, { Name = "ChestBand", Size = Vector3.new(0.4, 3.1, 4.1), Position = base + Vector3.new(x, 1.5, 0), Color = GOLD, Material = Enum.Material.Metal })
+	end
+	deco(fort, { Name = "Lock", Size = Vector3.new(0.8, 1, 0.3), Position = base + Vector3.new(0, 2.3, 2.1), Color = GOLD, Material = Enum.Material.Metal })
+	deco(fort, { Name = "Lid", Size = Vector3.new(6.1, 0.6, 4.1), CFrame = CFrame.new(base + Vector3.new(0, 4.4, -2.6)) * CFrame.Angles(math.rad(-70), 0, 0), Color = Color3.fromRGB(130, 75, 35), Material = Enum.Material.WoodPlanks })
+	local pile = deco(fort, { Name = "GoldPile", Shape = Enum.PartType.Ball, Size = Vector3.new(5.6, 2.2, 3.6), Position = base + Vector3.new(0, 3.1, 0), Color = GOLD, Material = Enum.Material.Neon })
+	for i = 1, 12 do
+		cylinderUp(fort, "Coin", 0.15, 0.8, base + Vector3.new(rng:NextNumber(-4, 4), GROUND_TOP + 0.1, rng:NextNumber(-3, 4) + 1), GOLD, Enum.Material.Metal)
+		local _ = i
+	end
+	for _, gem in { { -1.5, Color3.fromRGB(255, 50, 80) }, { 1.2, Color3.fromRGB(60, 200, 255) }, { 0, Color3.fromRGB(80, 255, 120) } } do
+		deco(fort, { Name = "Gem", Size = Vector3.one * 0.7, CFrame = CFrame.new(base + Vector3.new(gem[1], 4.1, 0.6)) * CFrame.Angles(0.6, 0.6, 0), Color = gem[2], Material = Enum.Material.Neon })
+	end
+	local light = Instance.new("PointLight")
+	light.Color = GOLD
+	light.Range = 18
+	light.Brightness = 2
+	light.Parent = pile
+	local sparkle = Instance.new("ParticleEmitter")
+	sparkle.Color = ColorSequence.new(Color3.fromRGB(255, 230, 120))
+	sparkle.LightEmission = 1
+	sparkle.Size = NumberSequence.new(0.35, 0)
+	sparkle.Lifetime = NumberRange.new(1, 2)
+	sparkle.Rate = 12
+	sparkle.Speed = NumberRange.new(1, 3)
+	sparkle.SpreadAngle = Vector2.new(60, 60)
+	sparkle.EmissionDirection = Enum.NormalId.Top
+	sparkle.Parent = pile
+
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(220, 44)
+	gui.StudsOffset = Vector3.new(0, 7, 0)
+	gui.AlwaysOnTop = true
+	gui.MaxDistance = 250
+	gui.Parent = pile
 	local text = Instance.new("TextLabel")
 	text.Size = UDim2.fromScale(1, 1)
 	text.BackgroundTransparency = 1
 	text.Text = "🏴‍☠️ TREASURE"
 	text.Font = Enum.Font.FredokaOne
 	text.TextScaled = true
-	text.TextColor3 = Color3.new(1, 1, 1)
-	text.TextStrokeTransparency = 0.3
-	text.Parent = label
+	text.TextColor3 = GOLD
+	text.TextStrokeTransparency = 0.2
+	text.Parent = gui
+end
 
-	-- Palm trees for decoration (kept away from the path).
-	for _, xz in { { -100, 0 }, { 100, 0 }, { 0, 50 }, { 0, -50 }, { 100, -85 }, { -100, 50 } } do
-		local trunkBase = Vector3.new(xz[1], GROUND_TOP, xz[2])
-		part({
-			Name = "PalmTrunk",
-			Size = Vector3.new(1.5, 12, 1.5),
-			Position = trunkBase + Vector3.new(0, 6, 0),
-			Color = Color3.fromRGB(130, 90, 50),
-			Material = Enum.Material.Wood,
-			Parent = map,
-		})
-		part({
-			Name = "PalmLeaves",
-			Shape = Enum.PartType.Ball,
-			Size = Vector3.new(8, 3, 8),
-			Position = trunkBase + Vector3.new(0, 12.5, 0),
-			Color = Color3.fromRGB(60, 160, 70),
+local function setupLighting()
+	Lighting.ClockTime = 14.5
+	Lighting.Brightness = 2.6
+	Lighting.Ambient = Color3.fromRGB(90, 85, 80)
+	Lighting.OutdoorAmbient = Color3.fromRGB(150, 145, 140)
+	Lighting.EnvironmentDiffuseScale = 1
+	Lighting.EnvironmentSpecularScale = 1
+	Lighting.GlobalShadows = true
+	pcall(function()
+		Lighting.Technology = Enum.Technology.Future
+	end)
+
+	local function ensure(className: string, name: string)
+		local existing = Lighting:FindFirstChild(name)
+		if existing then
+			return existing
+		end
+		local effect = Instance.new(className)
+		effect.Name = name
+		effect.Parent = Lighting
+		return effect
+	end
+	local atmosphere = ensure("Atmosphere", "PirateAtmosphere")
+	atmosphere.Density = 0.28
+	atmosphere.Offset = 0.2
+	atmosphere.Color = Color3.fromRGB(200, 225, 240)
+	atmosphere.Decay = Color3.fromRGB(110, 150, 190)
+	atmosphere.Glare = 0.4
+	atmosphere.Haze = 1.2
+	local bloom = ensure("BloomEffect", "PirateBloom")
+	bloom.Intensity = 0.6
+	bloom.Size = 30
+	bloom.Threshold = 1.6
+	local rays = ensure("SunRaysEffect", "PirateSunRays")
+	rays.Intensity = 0.06
+	rays.Spread = 0.6
+	local color = ensure("ColorCorrectionEffect", "PirateColor")
+	color.Saturation = 0.18
+	color.Contrast = 0.06
+	color.TintColor = Color3.fromRGB(255, 250, 240)
+end
+
+local function setupTerrain()
+	local terrain = Workspace.Terrain
+	terrain.WaterColor = Color3.fromRGB(20, 140, 170)
+	terrain.WaterTransparency = 0.4
+	terrain.WaterReflectance = 0.6
+	terrain.WaterWaveSize = 0.25
+	terrain.WaterWaveSpeed = 8
+	-- Ocean (surface at y = 0)
+	terrain:FillBlock(CFrame.new(0, -12, 0), Vector3.new(1200, 24, 1200), Enum.Material.Water)
+	-- Shallow sandy shelf under the water and the island body under the ground part
+	terrain:FillBlock(CFrame.new(0, -6, 0), Vector3.new(272, 4, 232), Enum.Material.Sand)
+	terrain:FillBlock(CFrame.new(0, -2, 0), Vector3.new(244, 4, 204), Enum.Material.Sand)
+end
+
+---------------------------------------------------------------------------
+-- Build
+---------------------------------------------------------------------------
+
+function MapBuilder.getOrBuild(): Model
+	local existing = Workspace:FindFirstChild("Map")
+	if existing and existing:FindFirstChild("Ground") and existing:FindFirstChild("Waypoints") then
+		if not existing:FindFirstChild("Blockers") then
+			local blockers = Instance.new("Folder")
+			blockers.Name = "Blockers"
+			blockers.Parent = existing
+		end
+		return existing
+	end
+
+	-- The default Baseplate would cover the ocean.
+	local baseplate = Workspace:FindFirstChild("Baseplate")
+	if baseplate then
+		baseplate:Destroy()
+	end
+
+	setupLighting()
+	setupTerrain()
+
+	local map = Instance.new("Model")
+	map.Name = "Map"
+	local blockers = Instance.new("Folder")
+	blockers.Name = "Blockers"
+	blockers.Parent = map
+	local decor = Instance.new("Folder")
+	decor.Name = "Decor"
+	decor.Parent = map
+
+	local ground = part(map, {
+		Name = "Ground",
+		Size = Vector3.new(230, 1, 190),
+		Position = Vector3.new(0, GROUND_TOP - 0.5, 0),
+		Color = SAND,
+		Material = Enum.Material.Sand,
+	})
+	map.PrimaryPart = ground
+
+	-- Grassy patches between the path rows (nice spots for towers).
+	for _, patch in { { 0, -50, 120, 30 }, { 0, 0, 120, 30 }, { 0, 50, 120, 30 } } do
+		part(map, {
+			Name = "Grass",
+			Size = Vector3.new(patch[3], 0.2, patch[4]),
+			Position = Vector3.new(patch[1], GROUND_TOP + 0.05, patch[2]),
+			Color = Color3.fromRGB(110, 170, 80),
 			Material = Enum.Material.Grass,
-			Parent = map,
+			CanCollide = false,
 		})
 	end
 
+	local waypoints = Instance.new("Folder")
+	waypoints.Name = "Waypoints"
+	waypoints.Parent = map
+	local points = {}
+	for i, xz in PATH_POINTS do
+		local position = Vector3.new(xz[1], GROUND_TOP, xz[2])
+		points[i] = position
+		part(waypoints, {
+			Name = tostring(i),
+			Size = Vector3.one,
+			Position = position,
+			Transparency = 1,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+		})
+	end
+
+	-- Boardwalk: planks, side beams and posts.
+	local pathFolder = Instance.new("Folder")
+	pathFolder.Name = "Path"
+	pathFolder.Parent = map
+	for i = 1, #points - 1 do
+		local a, b = points[i], points[i + 1]
+		local length = (b - a).Magnitude
+		local direction = (b - a).Unit
+		local plankCount = math.floor(length / 2)
+		for j = 0, plankCount - 1 do
+			local center = a + direction * (j * 2 + 1)
+			deco(pathFolder, {
+				Name = "Plank",
+				Size = Vector3.new(PATH_WIDTH, 0.35, 1.85),
+				CFrame = CFrame.lookAt(center, center + direction) + Vector3.new(0, 0.18, 0),
+				Color = if j % 3 == 0 then Color3.fromRGB(135, 92, 55) elseif j % 3 == 1 then Color3.fromRGB(120, 82, 48) else Color3.fromRGB(145, 100, 60),
+				Material = Enum.Material.WoodPlanks,
+				CanCollide = false,
+				CastShadow = false,
+			})
+		end
+		local mid = (a + b) / 2
+		local side = direction:Cross(Vector3.yAxis)
+		for _, s in { -1, 1 } do
+			local beamCenter = mid + side * s * (PATH_WIDTH / 2 + 0.3)
+			deco(pathFolder, {
+				Name = "SideBeam",
+				Size = Vector3.new(0.6, 0.6, length),
+				CFrame = CFrame.lookAt(beamCenter, beamCenter + direction) + Vector3.new(0, 0.3, 0),
+				Color = DARK_WOOD,
+				Material = Enum.Material.Wood,
+				CanCollide = false,
+			})
+			for k = 0, math.floor(length / 14) do
+				local postPos = a + direction * math.min(k * 14, length) + side * s * (PATH_WIDTH / 2 + 0.3)
+				deco(pathFolder, { Name = "Post", Size = Vector3.new(0.7, 1.8, 0.7), Position = postPos + Vector3.new(0, 0.9, 0), Color = DARK_WOOD, Material = Enum.Material.Wood })
+				cylinderUp(pathFolder, "RopeKnot", 0.3, 0.9, postPos + Vector3.new(0, 1.5, 0), Color3.fromRGB(200, 170, 110), Enum.Material.Fabric)
+			end
+		end
+	end
+	-- Round platforms at each corner so the turns look clean.
+	for i = 2, #points - 1 do
+		cylinderUp(pathFolder, "Corner", 0.36, PATH_WIDTH + 1.2, points[i] + Vector3.new(0, 0.18, 0), Color3.fromRGB(125, 85, 50), Enum.Material.WoodPlanks)
+		local torchPos = points[i] + (points[i] - Vector3.new(0, points[i].Y, 0)).Unit * 7
+		torch(decor, torchPos)
+		blocker(map, torchPos, Vector3.new(3, 6, 3))
+	end
+
+	-- Enemy warship and gangplank at the start of the path.
+	local shipCenter = Vector3.new(-138, 0.5, -75)
+	warship(decor, shipCenter)
+	local plankFrom = shipCenter + Vector3.new(6, 3.3, 0)
+	local plankTo = points[1] + Vector3.new(0, 0.3, 0)
+	deco(decor, {
+		Name = "Gangplank",
+		Size = Vector3.new(4, 0.4, (plankTo - plankFrom).Magnitude),
+		CFrame = CFrame.lookAt((plankFrom + plankTo) / 2, plankTo),
+		Color = Color3.fromRGB(150, 105, 65),
+		Material = Enum.Material.WoodPlanks,
+	})
+
+	-- The treasure fort at the end of the path.
+	treasureFort(decor, map, points[#points] + Vector3.new(-8, 0, 0))
+
+	-- Scenery around the edges (each spot also blocks tower placement).
+	local palms = { { 100, -5, 4 }, { 106, 30, -4 }, { 96, -48, 3 }, { -100, -10, -3 }, { -104, 35, 4 }, { -96, -50, -4 }, { 30, -90, 3 }, { -40, -90, -3 }, { 40, 91, 4 }, { 104, -88, -3 } }
+	for _, palm in palms do
+		local position = Vector3.new(palm[1], GROUND_TOP, palm[2])
+		palmTree(decor, position, palm[3])
+		blocker(map, position, Vector3.new(4, 6, 4))
+	end
+	for _, r in { { 108, 88, 5 }, { -60, -91, 4 }, { 90, -70, 3.5 }, { -108, 55, 4 }, { 60, 91, 3 } } do
+		local position = Vector3.new(r[1], GROUND_TOP, r[2])
+		rock(decor, position, r[3])
+		blocker(map, position, Vector3.new(r[3] * 1.6, 6, r[3] * 1.6))
+	end
+	-- Supply pile near the player spawn.
+	local supplies = Vector3.new(92, GROUND_TOP, 8)
+	crate(decor, supplies, 3, 10)
+	crate(decor, supplies + Vector3.new(3.2, 0, 1), 2.5, -20)
+	crate(decor, supplies + Vector3.new(0.5, 3, 0.3), 2.2, 35)
+	barrel(decor, supplies + Vector3.new(-3, 0, 3))
+	barrel(decor, supplies + Vector3.new(-3.2, 0, -1))
+	blocker(map, supplies, Vector3.new(12, 6, 10))
+	local cannonPile = Vector3.new(-92, GROUND_TOP, -2)
+	barrel(decor, cannonPile)
+	barrel(decor, cannonPile + Vector3.new(2.4, 0, 1))
+	crate(decor, cannonPile + Vector3.new(0, 0, -3.2), 2.6, 15)
+	blocker(map, cannonPile, Vector3.new(9, 6, 10))
+
+	-- Player spawn: a little wooden dock with a flag.
+	local spawnPos = Vector3.new(100, GROUND_TOP, 55)
+	deco(decor, { Name = "SpawnDeck", Size = Vector3.new(14, 0.6, 14), Position = spawnPos + Vector3.new(0, 0.3, 0), Color = Color3.fromRGB(150, 105, 65), Material = Enum.Material.WoodPlanks })
+	flag(decor, spawnPos + Vector3.new(-6, 0.6, 6), 12, Color3.fromRGB(15, 15, 15))
+	torch(decor, spawnPos + Vector3.new(6, 0.6, -6))
+	blocker(map, spawnPos, Vector3.new(15, 6, 15))
 	local spawnLocation = Instance.new("SpawnLocation")
 	spawnLocation.Anchored = true
-	spawnLocation.Size = Vector3.new(8, 1, 8)
-	spawnLocation.Position = Vector3.new(100, GROUND_TOP + 0.5, 50)
+	spawnLocation.Size = Vector3.new(6, 0.4, 6)
+	spawnLocation.Position = spawnPos + Vector3.new(0, 0.8, 0)
 	spawnLocation.Neutral = true
 	spawnLocation.Duration = 0
-	spawnLocation.Transparency = 0.5
+	spawnLocation.Color = Color3.fromRGB(255, 200, 50)
+	spawnLocation.Material = Enum.Material.Neon
+	spawnLocation.Transparency = 0.4
+	spawnLocation.CanQuery = false
 	spawnLocation.Parent = map
 
 	map.Parent = Workspace
@@ -1822,7 +2813,7 @@ return MapBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="16">
+      <Item class="ModuleScript" referent="17">
         <Properties>
           <string name="Name">MonetizationService</string>
           <string name="Source"><![CDATA[-- Robux purchases: gem packs (Developer Products) and game passes.
@@ -1938,7 +2929,7 @@ return MonetizationService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="17">
+      <Item class="ModuleScript" referent="18">
         <Properties>
           <string name="Name">SummonService</string>
           <string name="Source"><![CDATA[-- Summoning (rolls), odds, equipping and selling units.
@@ -2141,15 +3132,15 @@ return SummonService
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="18">
+  <Item class="StarterPlayer" referent="19">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="19">
+    <Item class="StarterPlayerScripts" referent="20">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="LocalScript" referent="20">
+      <Item class="LocalScript" referent="21">
         <Properties>
           <string name="Name">Client</string>
           <string name="Source"><![CDATA[-- Client: HUD, summon screen, crew inventory, shop, and tower placement.
@@ -2169,6 +3160,7 @@ local Banners = require(Shared.Banners)
 local Products = require(Shared.Products)
 local GameConfig = require(Shared.GameConfig)
 local PathUtil = require(Shared.PathUtil)
+local CharacterModels = require(Shared.CharacterModels)
 
 local player = Players.LocalPlayer
 local camera = Workspace.CurrentCamera
@@ -2232,7 +3224,14 @@ local function button(props, onClick)
 	props.TextColor3 = props.TextColor3 or COLORS.Text
 	props.TextScaled = if props.TextScaled == nil then true else props.TextScaled
 	props.AutoButtonColor = true
-	local b = new("TextButton", props, { corner(8), stroke(Color3.new(0, 0, 0), 2) })
+	local b = new("TextButton", props, {
+		corner(8),
+		stroke(Color3.new(0, 0, 0), 2),
+		new("UIGradient", {
+			Rotation = 90,
+			Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(185, 185, 185)),
+		}),
+	})
 	new("UIPadding", {
 		PaddingLeft = UDim.new(0, 6),
 		PaddingRight = UDim.new(0, 6),
@@ -2293,6 +3292,28 @@ local function showResult(result)
 		toast(result.message, COLORS.Bad)
 	end
 	return result and result.ok
+end
+
+---------------------------------------------------------------------------
+-- 3D character previews
+---------------------------------------------------------------------------
+
+local function characterViewport(unitId: string, props)
+	local def = Units.List[unitId]
+	props.BackgroundTransparency = props.BackgroundTransparency or 1
+	props.Ambient = Color3.fromRGB(170, 160, 150)
+	props.LightColor = Color3.fromRGB(255, 245, 230)
+	props.LightDirection = Vector3.new(-0.6, -1, -0.8)
+	local viewport = new("ViewportFrame", props)
+	local model = CharacterModels.build(def.Look, CFrame.new(), { Weld = false })
+	model.Parent = viewport
+	local s = def.Look.Scale or 1
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 32
+	cam.CFrame = CFrame.lookAt(Vector3.new(3.2, 4.4, -12.5) * s, Vector3.new(0, 3.4, 0) * s)
+	cam.Parent = viewport
+	viewport.CurrentCamera = cam
+	return viewport
 end
 
 ---------------------------------------------------------------------------
@@ -2470,12 +3491,43 @@ local function showSummonResults(results)
 			corner(10),
 			stroke(rarityColor, if Rarities.rank(result.Rarity) >= 4 then 4 else 2),
 		})
-		new("Frame", { BackgroundColor3 = def.Color, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.new(0, 56, 0, 56), ZIndex = 33, Parent = card }, { corner(28), stroke(rarityColor, 3) })
-		label({ Text = def.Name, Position = UDim2.new(0, 6, 0, 72), Size = UDim2.new(1, -12, 0, 36), ZIndex = 33, Parent = card })
+		new("UIGradient", {
+			Rotation = 90,
+			Color = ColorSequence.new(rarityColor:Lerp(Color3.new(0, 0, 0), 0.45), COLORS.PanelLight),
+			Parent = card,
+		})
+		characterViewport(result.Id, { Position = UDim2.new(0, 4, 0, 2), Size = UDim2.new(1, -8, 0, 82), ZIndex = 33, Parent = card })
+		label({ Text = def.Name, Position = UDim2.new(0, 6, 0, 84), Size = UDim2.new(1, -12, 0, 24), ZIndex = 33, Parent = card })
+		local scale = new("UIScale", { Scale = 0, Parent = card })
+		task.delay(0.9 + i * 0.12, function()
+			TweenService:Create(scale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		end)
 		label({ Text = result.Rarity, TextColor3 = rarityColor, Position = UDim2.new(0, 6, 0, 110), Size = UDim2.new(1, -12, 0, 22), ZIndex = 33, Parent = card })
 	end
+	-- Treasure-chest flash in the colour of the best pull.
+	local bestColor = Rarities.Info[Rarities.Order[best]].Color
+	local flash = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.48),
+		Size = UDim2.fromOffset(40, 40),
+		BackgroundColor3 = bestColor,
+		ZIndex = 35,
+		Parent = resultsOverlay,
+	}, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	local chestLabel = label({ Text = "🎁", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.48), Size = UDim2.fromOffset(120, 120), ZIndex = 36, Parent = resultsOverlay })
+	TweenService:Create(chestLabel, TweenInfo.new(0.7, Enum.EasingStyle.Elastic), { Rotation = 20 }):Play()
+	task.delay(0.6, function()
+		chestLabel:Destroy()
+		local grow = TweenService:Create(flash, TweenInfo.new(0.45, Enum.EasingStyle.Quad), { Size = UDim2.fromOffset(1400, 1400), BackgroundTransparency = 1 })
+		grow:Play()
+		grow.Completed:Wait()
+		flash:Destroy()
+	end)
+
 	if best >= Rarities.rank("Legendary") then
-		toast(if best >= Rarities.rank("Mythic") then "✨ MYTHIC PULL! ✨" else "⭐ Legendary pull! ⭐", COLORS.Gold)
+		task.delay(0.9, function()
+			toast(if best >= Rarities.rank("Mythic") then "✨ MYTHIC PULL! ✨" else "⭐ Legendary pull! ⭐", COLORS.Gold)
+		end)
 	end
 end
 
@@ -2559,13 +3611,16 @@ local function refreshCrew()
 			corner(10),
 			stroke(if entry.Equipped then COLORS.Good else rarityColor, if entry.Equipped then 3 else 2),
 		})
-		label({ Text = def.Name, Position = UDim2.new(0, 6, 0, 4), Size = UDim2.new(1, -12, 0, 24), ZIndex = 13, Parent = card })
-		label({ Text = def.Rarity .. " • " .. def.Attack, TextColor3 = rarityColor, Position = UDim2.new(0, 6, 0, 28), Size = UDim2.new(1, -12, 0, 18), ZIndex = 13, Parent = card })
+		if i <= 60 then
+			characterViewport(entry.Id, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -2, 0, 22), Size = UDim2.new(0, 64, 0, 70), ZIndex = 13, Parent = card })
+		end
+		label({ Text = def.Name, Position = UDim2.new(0, 6, 0, 4), Size = UDim2.new(1, -12, 0, 22), ZIndex = 14, Parent = card })
+		label({ Text = def.Rarity .. " • " .. def.Attack, TextColor3 = rarityColor, Position = UDim2.new(0, 6, 0, 28), Size = UDim2.new(1, -70, 0, 18), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 13, Parent = card })
 		local statText = if def.Attack == "Buff"
 			then ("+%d%% dmg aura  •  Rng %d"):format(math.round(stats.Buff * 100), stats.Range)
 			else ("Dmg %d  •  Rng %d  •  %.2fs"):format(stats.Damage, stats.Range, stats.Cooldown)
-		label({ Text = statText, TextColor3 = COLORS.Muted, Position = UDim2.new(0, 6, 0, 50), Size = UDim2.new(1, -12, 0, 16), ZIndex = 13, Parent = card })
-		label({ Text = ("Place: 🪙%d"):format(def.PlaceCost), TextColor3 = COLORS.Gold, Position = UDim2.new(0, 6, 0, 70), Size = UDim2.new(1, -12, 0, 16), ZIndex = 13, Parent = card })
+		label({ Text = statText, TextColor3 = COLORS.Muted, TextWrapped = true, Position = UDim2.new(0, 6, 0, 48), Size = UDim2.new(1, -70, 0, 26), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 13, Parent = card })
+		label({ Text = ("Place: 🪙%d"):format(def.PlaceCost), TextColor3 = COLORS.Gold, Position = UDim2.new(0, 6, 0, 76), Size = UDim2.new(1, -70, 0, 14), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 13, Parent = card })
 
 		button({
 			Text = if entry.Equipped then "Unequip" else "Equip",
@@ -2718,17 +3773,8 @@ local function startPlacing(uid: string)
 	end
 	local def = Units.List[unit.Id]
 	local range = Units.getStats(unit.Id, 0).Range
-	local ghost = new("Part", {
-		Anchored = true,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		Size = Vector3.new(2, 5, 2),
-		Color = def.Color,
-		Transparency = 0.4,
-		Material = Enum.Material.Neon,
-		Parent = Workspace,
-	})
+	local ghost = CharacterModels.build(def.Look, CFrame.new(0, -500, 0), { Weld = true, Transparency = 0.45 })
+	ghost.Parent = Workspace
 	local ring = new("Part", {
 		Anchored = true,
 		CanCollide = false,
@@ -2768,9 +3814,9 @@ local function refreshHotbar()
 				startPlacing(uid)
 			end)
 			slot:FindFirstChildOfClass("UIStroke").Color = rarityColor
-			new("Frame", { BackgroundColor3 = def.Color, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2), Size = UDim2.new(0, 34, 0, 34), Parent = slot }, { corner(17) })
-			label({ Text = def.Name, Position = UDim2.new(0, 0, 0, 38), Size = UDim2.new(1, 0, 0, 18), Parent = slot })
-			label({ Text = ("🪙%d"):format(def.PlaceCost), TextColor3 = COLORS.Gold, Position = UDim2.new(0, 0, 0, 58), Size = UDim2.new(1, 0, 0, 18), Parent = slot })
+			characterViewport(unit.Id, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -4), Size = UDim2.new(1, 0, 0, 50), Parent = slot })
+			label({ Text = def.Name, Position = UDim2.new(0, 0, 0, 46), Size = UDim2.new(1, 0, 0, 16), Parent = slot })
+			label({ Text = ("🪙%d"):format(def.PlaceCost), TextColor3 = COLORS.Gold, Position = UDim2.new(0, 0, 0, 62), Size = UDim2.new(1, 0, 0, 16), Parent = slot })
 			label({ Text = tostring(i), TextColor3 = COLORS.Muted, Position = UDim2.new(0, 0, 0, 0), Size = UDim2.new(0, 14, 0, 14), Parent = slot })
 		end
 	end
@@ -2803,6 +3849,9 @@ local function placementValid(position: Vector3): boolean
 	if PathUtil.distanceToPath(position, waypoints) < GameConfig.PathClearance then
 		return false
 	end
+	if PathUtil.isBlocked(map, position) then
+		return false
+	end
 	for _, model in towersFolder:GetChildren() do
 		if model:IsA("Model") and model.PrimaryPart and PathUtil.flatDistance(model.PrimaryPart.Position, position) < GameConfig.TowerSpacing then
 			return false
@@ -2823,10 +3872,9 @@ RunService.RenderStepped:Connect(function()
 		local valid = placementValid(position)
 		placing.Position = position
 		placing.Valid = valid
-		placing.Ghost.CFrame = CFrame.new(position + Vector3.new(0, 2.5, 0))
+		placing.Ghost:PivotTo(CFrame.new(position + Vector3.new(0, 0.5 + 2.5 * (Units.List[placing.Id].Look.Scale or 1), 0)))
 		placing.Ring.CFrame = CFrame.new(position + Vector3.new(0, 0.15, 0)) * CFrame.Angles(0, 0, math.rad(90))
 		local color = if valid then COLORS.Good else COLORS.Bad
-		placing.Ghost.Color = color
 		placing.Ring.Color = color
 	end
 end)
@@ -2924,7 +3972,10 @@ local function trySelectTower(screenPosition: Vector2)
 	params.FilterDescendantsInstances = { towersFolder }
 	local hit = Workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
 	local model = hit and hit.Instance:FindFirstAncestorOfClass("Model")
-	if model and model:GetAttribute("TowerId") then
+	while model and not model:GetAttribute("TowerId") do
+		model = model:FindFirstAncestorOfClass("Model")
+	end
+	if model then
 		selectedTower = model
 	else
 		selectedTower = nil
@@ -3013,6 +4064,27 @@ end
 Net.event("DataUpdate").OnClientEvent:Connect(applyData)
 Net.event("MatchUpdate").OnClientEvent:Connect(applyMatch)
 Net.event("Notify").OnClientEvent:Connect(toast)
+
+-- Floating "+12 🪙" when one of your towers gets a kill.
+Net.event("Popup").OnClientEvent:Connect(function(position: Vector3, text: string)
+	local anchor = new("Part", {
+		Anchored = true,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		Transparency = 1,
+		Size = Vector3.one * 0.2,
+		Position = position,
+		Parent = Workspace,
+	})
+	local billboard = new("BillboardGui", { Size = UDim2.fromOffset(90, 30), AlwaysOnTop = true, MaxDistance = 140, Parent = anchor })
+	local text_ = label({ Text = text, Size = UDim2.fromScale(1, 1), TextColor3 = COLORS.Gold, TextStrokeTransparency = 0, Parent = billboard })
+	TweenService:Create(anchor, TweenInfo.new(0.9), { Position = position + Vector3.new(0, 3, 0) }):Play()
+	TweenService:Create(text_, TweenInfo.new(0.9), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+	task.delay(0.95, function()
+		anchor:Destroy()
+	end)
+end)
 
 task.spawn(function()
 	local ok, state = pcall(function()

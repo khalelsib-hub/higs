@@ -30,6 +30,23 @@ function PathUtil.distanceToPath(point: Vector3, waypoints: { Vector3 }): number
 	return best
 end
 
+-- True if the point is inside one of the map's Blockers boxes (decorations, fort, spawn).
+function PathUtil.isBlocked(map: Instance, point: Vector3): boolean
+	local blockers = map:FindFirstChild("Blockers")
+	if not blockers then
+		return false
+	end
+	for _, box in blockers:GetChildren() do
+		if box:IsA("BasePart") then
+			local relative = box.CFrame:PointToObjectSpace(point)
+			if math.abs(relative.X) <= box.Size.X / 2 and math.abs(relative.Z) <= box.Size.Z / 2 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 function PathUtil.flatDistance(a: Vector3, b: Vector3): number
 	return Vector2.new(a.X - b.X, a.Z - b.Z).Magnitude
 end

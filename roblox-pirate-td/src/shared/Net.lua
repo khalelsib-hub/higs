@@ -9,6 +9,7 @@ local DEFINITIONS: { [string]: string } = {
 	DataUpdate = "RemoteEvent",
 	MatchUpdate = "RemoteEvent",
 	Notify = "RemoteEvent",
+	Popup = "RemoteEvent",
 	-- client -> server
 	StartGame = "RemoteEvent",
 	RequestState = "RemoteFunction",

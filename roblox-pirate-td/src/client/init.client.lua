@@ -15,6 +15,7 @@ local Banners = require(Shared.Banners)
 local Products = require(Shared.Products)
 local GameConfig = require(Shared.GameConfig)
 local PathUtil = require(Shared.PathUtil)
+local CharacterModels = require(Shared.CharacterModels)
 
 local player = Players.LocalPlayer
 local camera = Workspace.CurrentCamera
@@ -78,7 +79,14 @@ local function button(props, onClick)
 	props.TextColor3 = props.TextColor3 or COLORS.Text
 	props.TextScaled = if props.TextScaled == nil then true else props.TextScaled
 	props.AutoButtonColor = true
-	local b = new("TextButton", props, { corner(8), stroke(Color3.new(0, 0, 0), 2) })
+	local b = new("TextButton", props, {
+		corner(8),
+		stroke(Color3.new(0, 0, 0), 2),
+		new("UIGradient", {
+			Rotation = 90,
+			Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(185, 185, 185)),
+		}),
+	})
 	new("UIPadding", {
 		PaddingLeft = UDim.new(0, 6),
 		PaddingRight = UDim.new(0, 6),
@@ -139,6 +147,28 @@ local function showResult(result)
 		toast(result.message, COLORS.Bad)
 	end
 	return result and result.ok
+end
+
+---------------------------------------------------------------------------
+-- 3D character previews
+---------------------------------------------------------------------------
+
+local function characterViewport(unitId: string, props)
+	local def = Units.List[unitId]
+	props.BackgroundTransparency = props.BackgroundTransparency or 1
+	props.Ambient = Color3.fromRGB(170, 160, 150)
+	props.LightColor = Color3.fromRGB(255, 245, 230)
+	props.LightDirection = Vector3.new(-0.6, -1, -0.8)
+	local viewport = new("ViewportFrame", props)
+	local model = CharacterModels.build(def.Look, CFrame.new(), { Weld = false })
+	model.Parent = viewport
+	local s = def.Look.Scale or 1
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 32
+	cam.CFrame = CFrame.lookAt(Vector3.new(3.2, 4.4, -12.5) * s, Vector3.new(0, 3.4, 0) * s)
+	cam.Parent = viewport
+	viewport.CurrentCamera = cam
+	return viewport
 end
 
 ---------------------------------------------------------------------------
@@ -316,12 +346,43 @@ local function showSummonResults(results)
 			corner(10),
 			stroke(rarityColor, if Rarities.rank(result.Rarity) >= 4 then 4 else 2),
 		})
-		new("Frame", { BackgroundColor3 = def.Color, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.new(0, 56, 0, 56), ZIndex = 33, Parent = card }, { corner(28), stroke(rarityColor, 3) })
-		label({ Text = def.Name, Position = UDim2.new(0, 6, 0, 72), Size = UDim2.new(1, -12, 0, 36), ZIndex = 33, Parent = card })
+		new("UIGradient", {
+			Rotation = 90,
+			Color = ColorSequence.new(rarityColor:Lerp(Color3.new(0, 0, 0), 0.45), COLORS.PanelLight),
+			Parent = card,
+		})
+		characterViewport(result.Id, { Position = UDim2.new(0, 4, 0, 2), Size = UDim2.new(1, -8, 0, 82), ZIndex = 33, Parent = card })
+		label({ Text = def.Name, Position = UDim2.new(0, 6, 0, 84), Size = UDim2.new(1, -12, 0, 24), ZIndex = 33, Parent = card })
+		local scale = new("UIScale", { Scale = 0, Parent = card })
+		task.delay(0.9 + i * 0.12, function()
+			TweenService:Create(scale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		end)
 		label({ Text = result.Rarity, TextColor3 = rarityColor, Position = UDim2.new(0, 6, 0, 110), Size = UDim2.new(1, -12, 0, 22), ZIndex = 33, Parent = card })
 	end
+	-- Treasure-chest flash in the colour of the best pull.
+	local bestColor = Rarities.Info[Rarities.Order[best]].Color
+	local flash = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.48),
+		Size = UDim2.fromOffset(40, 40),
+		BackgroundColor3 = bestColor,
+		ZIndex = 35,
+		Parent = resultsOverlay,
+	}, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	local chestLabel = label({ Text = "🎁", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.48), Size = UDim2.fromOffset(120, 120), ZIndex = 36, Parent = resultsOverlay })
+	TweenService:Create(chestLabel, TweenInfo.new(0.7, Enum.EasingStyle.Elastic), { Rotation = 20 }):Play()
+	task.delay(0.6, function()
+		chestLabel:Destroy()
+		local grow = TweenService:Create(flash, TweenInfo.new(0.45, Enum.EasingStyle.Quad), { Size = UDim2.fromOffset(1400, 1400), BackgroundTransparency = 1 })
+		grow:Play()
+		grow.Completed:Wait()
+		flash:Destroy()
+	end)
+
 	if best >= Rarities.rank("Legendary") then
-		toast(if best >= Rarities.rank("Mythic") then "✨ MYTHIC PULL! ✨" else "⭐ Legendary pull! ⭐", COLORS.Gold)
+		task.delay(0.9, function()
+			toast(if best >= Rarities.rank("Mythic") then "✨ MYTHIC PULL! ✨" else "⭐ Legendary pull! ⭐", COLORS.Gold)
+		end)
 	end
 end
 
@@ -405,13 +466,16 @@ local function refreshCrew()
 			corner(10),
 			stroke(if entry.Equipped then COLORS.Good else rarityColor, if entry.Equipped then 3 else 2),
 		})
-		label({ Text = def.Name, Position = UDim2.new(0, 6, 0, 4), Size = UDim2.new(1, -12, 0, 24), ZIndex = 13, Parent = card })
-		label({ Text = def.Rarity .. " • " .. def.Attack, TextColor3 = rarityColor, Position = UDim2.new(0, 6, 0, 28), Size = UDim2.new(1, -12, 0, 18), ZIndex = 13, Parent = card })
+		if i <= 60 then
+			characterViewport(entry.Id, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -2, 0, 22), Size = UDim2.new(0, 64, 0, 70), ZIndex = 13, Parent = card })
+		end
+		label({ Text = def.Name, Position = UDim2.new(0, 6, 0, 4), Size = UDim2.new(1, -12, 0, 22), ZIndex = 14, Parent = card })
+		label({ Text = def.Rarity .. " • " .. def.Attack, TextColor3 = rarityColor, Position = UDim2.new(0, 6, 0, 28), Size = UDim2.new(1, -70, 0, 18), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 13, Parent = card })
 		local statText = if def.Attack == "Buff"
 			then ("+%d%% dmg aura  •  Rng %d"):format(math.round(stats.Buff * 100), stats.Range)
 			else ("Dmg %d  •  Rng %d  •  %.2fs"):format(stats.Damage, stats.Range, stats.Cooldown)
-		label({ Text = statText, TextColor3 = COLORS.Muted, Position = UDim2.new(0, 6, 0, 50), Size = UDim2.new(1, -12, 0, 16), ZIndex = 13, Parent = card })
-		label({ Text = ("Place: 🪙%d"):format(def.PlaceCost), TextColor3 = COLORS.Gold, Position = UDim2.new(0, 6, 0, 70), Size = UDim2.new(1, -12, 0, 16), ZIndex = 13, Parent = card })
+		label({ Text = statText, TextColor3 = COLORS.Muted, TextWrapped = true, Position = UDim2.new(0, 6, 0, 48), Size = UDim2.new(1, -70, 0, 26), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 13, Parent = card })
+		label({ Text = ("Place: 🪙%d"):format(def.PlaceCost), TextColor3 = COLORS.Gold, Position = UDim2.new(0, 6, 0, 76), Size = UDim2.new(1, -70, 0, 14), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 13, Parent = card })
 
 		button({
 			Text = if entry.Equipped then "Unequip" else "Equip",
@@ -564,17 +628,8 @@ local function startPlacing(uid: string)
 	end
 	local def = Units.List[unit.Id]
 	local range = Units.getStats(unit.Id, 0).Range
-	local ghost = new("Part", {
-		Anchored = true,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		Size = Vector3.new(2, 5, 2),
-		Color = def.Color,
-		Transparency = 0.4,
-		Material = Enum.Material.Neon,
-		Parent = Workspace,
-	})
+	local ghost = CharacterModels.build(def.Look, CFrame.new(0, -500, 0), { Weld = true, Transparency = 0.45 })
+	ghost.Parent = Workspace
 	local ring = new("Part", {
 		Anchored = true,
 		CanCollide = false,
@@ -614,9 +669,9 @@ local function refreshHotbar()
 				startPlacing(uid)
 			end)
 			slot:FindFirstChildOfClass("UIStroke").Color = rarityColor
-			new("Frame", { BackgroundColor3 = def.Color, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2), Size = UDim2.new(0, 34, 0, 34), Parent = slot }, { corner(17) })
-			label({ Text = def.Name, Position = UDim2.new(0, 0, 0, 38), Size = UDim2.new(1, 0, 0, 18), Parent = slot })
-			label({ Text = ("🪙%d"):format(def.PlaceCost), TextColor3 = COLORS.Gold, Position = UDim2.new(0, 0, 0, 58), Size = UDim2.new(1, 0, 0, 18), Parent = slot })
+			characterViewport(unit.Id, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -4), Size = UDim2.new(1, 0, 0, 50), Parent = slot })
+			label({ Text = def.Name, Position = UDim2.new(0, 0, 0, 46), Size = UDim2.new(1, 0, 0, 16), Parent = slot })
+			label({ Text = ("🪙%d"):format(def.PlaceCost), TextColor3 = COLORS.Gold, Position = UDim2.new(0, 0, 0, 62), Size = UDim2.new(1, 0, 0, 16), Parent = slot })
 			label({ Text = tostring(i), TextColor3 = COLORS.Muted, Position = UDim2.new(0, 0, 0, 0), Size = UDim2.new(0, 14, 0, 14), Parent = slot })
 		end
 	end
@@ -649,6 +704,9 @@ local function placementValid(position: Vector3): boolean
 	if PathUtil.distanceToPath(position, waypoints) < GameConfig.PathClearance then
 		return false
 	end
+	if PathUtil.isBlocked(map, position) then
+		return false
+	end
 	for _, model in towersFolder:GetChildren() do
 		if model:IsA("Model") and model.PrimaryPart and PathUtil.flatDistance(model.PrimaryPart.Position, position) < GameConfig.TowerSpacing then
 			return false
@@ -669,10 +727,9 @@ RunService.RenderStepped:Connect(function()
 		local valid = placementValid(position)
 		placing.Position = position
 		placing.Valid = valid
-		placing.Ghost.CFrame = CFrame.new(position + Vector3.new(0, 2.5, 0))
+		placing.Ghost:PivotTo(CFrame.new(position + Vector3.new(0, 0.5 + 2.5 * (Units.List[placing.Id].Look.Scale or 1), 0)))
 		placing.Ring.CFrame = CFrame.new(position + Vector3.new(0, 0.15, 0)) * CFrame.Angles(0, 0, math.rad(90))
 		local color = if valid then COLORS.Good else COLORS.Bad
-		placing.Ghost.Color = color
 		placing.Ring.Color = color
 	end
 end)
@@ -770,7 +827,10 @@ local function trySelectTower(screenPosition: Vector2)
 	params.FilterDescendantsInstances = { towersFolder }
 	local hit = Workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
 	local model = hit and hit.Instance:FindFirstAncestorOfClass("Model")
-	if model and model:GetAttribute("TowerId") then
+	while model and not model:GetAttribute("TowerId") do
+		model = model:FindFirstAncestorOfClass("Model")
+	end
+	if model then
 		selectedTower = model
 	else
 		selectedTower = nil
@@ -859,6 +919,27 @@ end
 Net.event("DataUpdate").OnClientEvent:Connect(applyData)
 Net.event("MatchUpdate").OnClientEvent:Connect(applyMatch)
 Net.event("Notify").OnClientEvent:Connect(toast)
+
+-- Floating "+12 🪙" when one of your towers gets a kill.
+Net.event("Popup").OnClientEvent:Connect(function(position: Vector3, text: string)
+	local anchor = new("Part", {
+		Anchored = true,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		Transparency = 1,
+		Size = Vector3.one * 0.2,
+		Position = position,
+		Parent = Workspace,
+	})
+	local billboard = new("BillboardGui", { Size = UDim2.fromOffset(90, 30), AlwaysOnTop = true, MaxDistance = 140, Parent = anchor })
+	local text_ = label({ Text = text, Size = UDim2.fromScale(1, 1), TextColor3 = COLORS.Gold, TextStrokeTransparency = 0, Parent = billboard })
+	TweenService:Create(anchor, TweenInfo.new(0.9), { Position = position + Vector3.new(0, 3, 0) }):Play()
+	TweenService:Create(text_, TweenInfo.new(0.9), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+	task.delay(0.95, function()
+		anchor:Destroy()
+	end)
+end)
 
 task.spawn(function()
 	local ok, state = pcall(function()

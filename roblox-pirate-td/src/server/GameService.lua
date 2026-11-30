@@ -1,5 +1,6 @@
 -- Runs the match: waves, enemy movement, tower placement/attacks, cash and gem rewards.
 local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -13,6 +14,7 @@ local Enemies = require(Shared.Enemies)
 local Waves = require(Shared.Waves)
 local GameConfig = require(Shared.GameConfig)
 local PathUtil = require(Shared.PathUtil)
+local CharacterModels = require(Shared.CharacterModels)
 local MapBuilder = require(script.Parent.MapBuilder)
 
 local GameService = {}
@@ -132,6 +134,55 @@ local function beam(from: Vector3, to: Vector3, color: Color3, width: number?)
 	Debris:AddItem(p, 0.12)
 end
 
+local function lightning(from: Vector3, to: Vector3, color: Color3)
+	-- Jagged bolt made of short jittered segments.
+	local segments = 5
+	local previous = from
+	for i = 1, segments do
+		local t = i / segments
+		local point = from:Lerp(to, t)
+		if i < segments then
+			point += Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 1.6
+		end
+		beam(previous, point, color, 0.22)
+		previous = point
+	end
+end
+
+local function explosion(position: Vector3, radius: number)
+	local e = Instance.new("Explosion")
+	e.Position = position
+	e.BlastRadius = radius
+	e.BlastPressure = 0
+	e.DestroyJointRadiusPercent = 0
+	e.ExplosionType = Enum.ExplosionType.NoCraters
+	e.Parent = Workspace
+end
+
+local function ring(position: Vector3, radius: number, color: Color3, material: Enum.Material?)
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Shape = Enum.PartType.Cylinder
+	p.Material = material or Enum.Material.Neon
+	p.Color = color
+	p.Transparency = 0.3
+	p.Size = Vector3.new(0.3, 1, 1)
+	p.CFrame = CFrame.new(position) * CFrame.Angles(0, 0, math.rad(90))
+	p.Parent = Workspace
+	TweenService:Create(p, TweenInfo.new(0.3), { Size = Vector3.new(0.3, radius * 2, radius * 2), Transparency = 1 }):Play()
+	Debris:AddItem(p, 0.35)
+end
+
+local function popup(ownerId: number, position: Vector3, text: string)
+	local player = Players:GetPlayerByUserId(ownerId)
+	if player then
+		Net.event("Popup"):FireClient(player, position, text)
+	end
+end
+
 local function burst(position: Vector3, radius: number, color: Color3)
 	local p = Instance.new("Part")
 	p.Anchored = true
@@ -152,38 +203,60 @@ end
 -- Enemies
 ---------------------------------------------------------------------------
 
+local function modelHeight(look): number
+	return (if look.Kind == "Kraken" then 10 else 6.8) * (look.Scale or 1)
+end
+
 local function spawnEnemy(enemyId: string, healthMult: number)
 	local def = Enemies[enemyId]
-	local part = Instance.new("Part")
-	part.Name = def.Name
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.Size = def.Size
-	part.Color = def.Color
-	part.Material = if enemyId == "Kraken" then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	local look = def.Look
+	local position, direction = pathPosition(0)
+	local model = CharacterModels.build(look, CFrame.lookAt(position, position + direction), { Weld = true })
+	model.Name = def.Name
+	local root = model.PrimaryPart
 
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromOffset(60, 8)
-	gui.StudsOffset = Vector3.new(0, def.Size.Y / 2 + 1, 0)
+	gui.Size = UDim2.fromOffset(70, 18)
+	gui.StudsOffset = Vector3.new(0, modelHeight(look) - 2.5 * (look.Scale or 1) + 0.8, 0)
 	gui.AlwaysOnTop = true
-	gui.Parent = part
+	gui.MaxDistance = 150
+	gui.Parent = root
 	local back = Instance.new("Frame")
-	back.Size = UDim2.fromScale(1, 1)
+	back.Size = UDim2.new(1, 0, 0, 8)
+	back.Position = UDim2.new(0, 0, 1, -8)
 	back.BackgroundColor3 = Color3.fromRGB(40, 0, 0)
 	back.BorderSizePixel = 0
 	back.Parent = gui
+	local backCorner = Instance.new("UICorner")
+	backCorner.CornerRadius = UDim.new(0, 4)
+	backCorner.Parent = back
 	local fill = Instance.new("Frame")
 	fill.Size = UDim2.fromScale(1, 1)
-	fill.BackgroundColor3 = Color3.fromRGB(90, 230, 90)
+	fill.BackgroundColor3 = if enemyId == "Kraken" then Color3.fromRGB(230, 80, 200) else Color3.fromRGB(90, 230, 90)
 	fill.BorderSizePixel = 0
 	fill.Parent = back
+	local fillCorner = Instance.new("UICorner")
+	fillCorner.CornerRadius = UDim.new(0, 4)
+	fillCorner.Parent = fill
+	if enemyId == "Kraken" then
+		local name = Instance.new("TextLabel")
+		name.Size = UDim2.new(1, 0, 0, 10)
+		name.BackgroundTransparency = 1
+		name.Text = "BOSS"
+		name.Font = Enum.Font.FredokaOne
+		name.TextScaled = true
+		name.TextColor3 = Color3.fromRGB(255, 120, 220)
+		name.TextStrokeTransparency = 0.2
+		name.Parent = gui
+		gui.Size = UDim2.fromOffset(140, 22)
+	end
 
 	local health = math.floor(def.Health * healthMult)
 	local enemy = {
 		Def = def,
-		Part = part,
+		Model = model,
+		Part = root,
+		Scale = look.Scale or 1,
 		Fill = fill,
 		Health = health,
 		MaxHealth = health,
@@ -192,9 +265,7 @@ local function spawnEnemy(enemyId: string, healthMult: number)
 		SlowFactor = 1,
 		Dead = false,
 	}
-	local position = pathPosition(0)
-	part.CFrame = CFrame.new(position + Vector3.new(0, def.Size.Y / 2, 0))
-	part.Parent = enemyFolder
+	model.Parent = enemyFolder
 	table.insert(state.Enemies, enemy)
 end
 
@@ -205,9 +276,15 @@ local function damageEnemy(enemy, amount: number, tower)
 	enemy.Health -= amount
 	if enemy.Health <= 0 then
 		enemy.Dead = true
-		enemy.Part:Destroy()
+		local position = enemy.Part.Position
+		burst(position, 2 * enemy.Scale, Color3.fromRGB(255, 255, 255))
+		if enemy.Def.Look.Kind == "Kraken" then
+			explosion(position, 12)
+		end
+		enemy.Model:Destroy()
 		if tower then
 			addCash(tower.OwnerId, enemy.Def.Reward)
+			popup(tower.OwnerId, position + Vector3.new(0, 3, 0), ("+%d 🪙"):format(enemy.Def.Reward))
 		end
 	else
 		enemy.Fill.Size = UDim2.fromScale(math.max(enemy.Health / enemy.MaxHealth, 0), 1)
@@ -218,7 +295,7 @@ local function clearEnemies()
 	for _, enemy in state.Enemies do
 		if not enemy.Dead then
 			enemy.Dead = true
-			enemy.Part:Destroy()
+			enemy.Model:Destroy()
 		end
 	end
 	table.clear(state.Enemies)
@@ -229,7 +306,21 @@ end
 ---------------------------------------------------------------------------
 
 local function towerLabelText(tower): string
-	return ("%s  Lv %d"):format(Units.List[tower.UnitId].Name, tower.Level + 1)
+	local def = Units.List[tower.UnitId]
+	return ("%s %s"):format(def.Name, string.rep("★", tower.Level + 1))
+end
+
+local function addSparkles(part: BasePart, color: Color3)
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Color = ColorSequence.new(color)
+	emitter.LightEmission = 1
+	emitter.Size = NumberSequence.new(0.3, 0)
+	emitter.Lifetime = NumberRange.new(0.8, 1.4)
+	emitter.Rate = 14
+	emitter.Speed = NumberRange.new(2, 4)
+	emitter.SpreadAngle = Vector2.new(30, 30)
+	emitter.EmissionDirection = Enum.NormalId.Top
+	emitter.Parent = part
 end
 
 local function buildTowerModel(tower)
@@ -244,6 +335,7 @@ local function buildTowerModel(tower)
 		local p = Instance.new("Part")
 		p.Anchored = true
 		p.CanCollide = false
+		p.CanTouch = false
 		p.TopSurface = Enum.SurfaceType.Smooth
 		p.BottomSurface = Enum.SurfaceType.Smooth
 		for key, value in props do
@@ -253,40 +345,51 @@ local function buildTowerModel(tower)
 		return p
 	end
 
-	piece({
+	-- Wooden pedestal with a glowing rarity ring.
+	local pedestal = piece({
 		Name = "Pedestal",
 		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(0.6, 4, 4),
-		CFrame = CFrame.new(pos + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		Size = Vector3.new(0.5, 4.4, 4.4),
+		CFrame = CFrame.new(pos + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(110, 75, 45),
+		Material = Enum.Material.WoodPlanks,
+	})
+	piece({
+		Name = "RarityRing",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.15, 4.7, 4.7),
+		CFrame = CFrame.new(pos + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.rad(90)),
 		Color = rarityColor,
 		Material = Enum.Material.Neon,
 	})
-	local body = piece({
-		Name = "Body",
-		Size = Vector3.new(2, 3, 1.4),
-		CFrame = CFrame.new(pos + Vector3.new(0, 2.1, 0)),
-		Color = def.Color,
-	})
-	piece({
-		Name = "Head",
-		Shape = Enum.PartType.Ball,
-		Size = Vector3.new(1.6, 1.6, 1.6),
-		CFrame = CFrame.new(pos + Vector3.new(0, 4.4, 0)),
-		Color = Color3.fromRGB(255, 220, 180),
-	})
-	piece({
-		Name = "Hat",
-		Size = Vector3.new(2.4, 0.5, 1.6),
-		CFrame = CFrame.new(pos + Vector3.new(0, 5.3, 0)),
-		Color = Color3.fromRGB(25, 25, 30),
-	})
-	model.PrimaryPart = body
+	model.PrimaryPart = pedestal
+
+	if def.Attack == "Buff" then
+		-- Faint aura showing who gets boosted.
+		piece({
+			Name = "BuffAura",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.1, def.Range * 2, def.Range * 2),
+			CFrame = CFrame.new(pos + Vector3.new(0, 0.08, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = rarityColor,
+			Material = Enum.Material.Neon,
+			Transparency = 0.85,
+			CanQuery = false,
+			CastShadow = false,
+		})
+	end
+
+	-- Face the start of the path by default.
+	local facing = CFrame.lookAt(pos + Vector3.new(0, 0.5, 0), Vector3.new(waypoints[1].X, pos.Y + 0.5, waypoints[1].Z))
+	local character = CharacterModels.build(def.Look, facing, { Weld = true, CanQuery = true })
+	character.Parent = model
+	local root = character.PrimaryPart
 
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromOffset(160, 24)
-	gui.StudsOffset = Vector3.new(0, 4.5, 0)
+	gui.Size = UDim2.fromOffset(170, 26)
+	gui.StudsOffset = Vector3.new(0, 5.2 * (def.Look.Scale or 1), 0)
 	gui.MaxDistance = 120
-	gui.Parent = body
+	gui.Parent = root
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
@@ -304,7 +407,16 @@ local function buildTowerModel(tower)
 	model.Parent = towerFolder
 
 	tower.Model = model
+	tower.Root = root
 	tower.Label = label
+end
+
+local function faceTarget(tower, target: Vector3)
+	local root = tower.Root
+	if root then
+		local p = root.Position
+		root.CFrame = CFrame.lookAt(p, Vector3.new(target.X, p.Y, target.Z))
+	end
 end
 
 local function removeTower(tower)
@@ -370,30 +482,42 @@ local function attack(tower, target, now: number)
 	local stats = tower.Stats
 	local def = Units.List[tower.UnitId]
 	local damage = stats.Damage * damageMultiplier(tower)
-	local muzzle = tower.Position + Vector3.new(0, 4, 0)
+	local muzzle = tower.Position + Vector3.new(0, 2.5, 0)
 	local color = def.Color
+	local targetPos = target.Part.Position
+
+	faceTarget(tower, targetPos)
 
 	if def.Attack == "Single" then
-		beam(muzzle, target.Part.Position, color)
+		beam(muzzle, targetPos, color, if def.Rarity == "Mythic" then 0.7 else 0.3)
+		burst(targetPos, 1, color)
 		damageEnemy(target, damage, tower)
-	elseif def.Attack == "Splash" or def.Attack == "Slow" then
-		local center = target.Part.Position
-		beam(muzzle, center, color, 0.5)
-		burst(center, stats.Splash, color)
-		for _, enemy in enemiesNear(center, stats.Splash) do
-			if def.Attack == "Slow" then
-				enemy.SlowUntil = now + stats.SlowTime
-				enemy.SlowFactor = math.min(enemy.SlowFactor, 1 - stats.Slow)
-			end
+	elseif def.Attack == "Splash" then
+		beam(muzzle, targetPos, Color3.fromRGB(40, 40, 40), 0.6)
+		explosion(targetPos, stats.Splash * 0.6)
+		ring(targetPos, stats.Splash, Color3.fromRGB(255, 150, 50))
+		for _, enemy in enemiesNear(targetPos, stats.Splash) do
+			damageEnemy(enemy, damage, tower)
+		end
+	elseif def.Attack == "Slow" then
+		beam(muzzle, targetPos, Color3.fromRGB(170, 230, 255), 0.4)
+		ring(targetPos, stats.Splash, Color3.fromRGB(170, 230, 255), Enum.Material.Ice)
+		burst(targetPos, stats.Splash * 0.5, Color3.fromRGB(200, 240, 255))
+		for _, enemy in enemiesNear(targetPos, stats.Splash) do
+			enemy.SlowUntil = now + stats.SlowTime
+			enemy.SlowFactor = math.min(enemy.SlowFactor, 1 - stats.Slow)
 			damageEnemy(enemy, damage, tower)
 		end
 	elseif def.Attack == "Chain" then
+		local boltColor = def.Look.Accent or color
 		local hit = { [target] = true }
 		local current = target
-		local from = muzzle
+		local from = muzzle + Vector3.new(0, 3, 0)
 		for _ = 0, stats.Chains do
-			beam(from, current.Part.Position, color, 0.25)
-			from = current.Part.Position
+			local to = current.Part.Position
+			lightning(from, to, boltColor)
+			burst(to, 0.8, boltColor)
+			from = to
 			damageEnemy(current, damage, tower)
 			damage *= CHAIN_FALLOFF
 			local nextTarget, nextDistance = nil, math.huge
@@ -440,7 +564,8 @@ local function step(dt: number)
 			enemy.Distance += enemy.Def.Speed * enemy.SlowFactor * dt
 			if enemy.Distance >= totalLength then
 				enemy.Dead = true
-				enemy.Part:Destroy()
+				explosion(enemy.Part.Position, 4)
+				enemy.Model:Destroy()
 				state.BaseHealth = math.max(state.BaseHealth - enemy.Def.BaseDamage, 0)
 				broadcast()
 				if state.BaseHealth <= 0 then
@@ -449,8 +574,13 @@ local function step(dt: number)
 				end
 			else
 				local position, direction = pathPosition(enemy.Distance)
-				local center = position + Vector3.new(0, enemy.Def.Size.Y / 2, 0)
-				enemy.Part.CFrame = CFrame.lookAt(center, center + direction)
+				-- Bobbing waddle as they march.
+				local phase = enemy.Distance * 1.3
+				local bob = math.abs(math.sin(phase)) * 0.35 * enemy.Scale
+				local sway = math.sin(phase) * 0.08
+				enemy.Part.CFrame = CFrame.lookAt(position, position + direction)
+					* CFrame.new(0, 2.5 * enemy.Scale + bob, 0)
+					* CFrame.Angles(0, 0, sway)
 			end
 		end
 	end
@@ -602,6 +732,9 @@ local function placeTower(player: Player, uid: any, position: any)
 	if PathUtil.distanceToPath(snapped, waypoints) < GameConfig.PathClearance then
 		return { ok = false, message = "Too close to the path." }
 	end
+	if PathUtil.isBlocked(map, snapped) then
+		return { ok = false, message = "Something's in the way there." }
+	end
 	for _, tower in state.Towers do
 		if PathUtil.flatDistance(tower.Position, snapped) < GameConfig.TowerSpacing then
 			return { ok = false, message = "Too close to another tower." }
@@ -622,6 +755,7 @@ local function placeTower(player: Player, uid: any, position: any)
 	state.NextTowerId += 1
 	state.Towers[tower.Id] = tower
 	buildTowerModel(tower)
+	ring(snapped + Vector3.new(0, 0.5, 0), 4, Rarities.Info[def.Rarity].Color)
 	sendMatch(player)
 	return { ok = true, towerId = tower.Id }
 end
@@ -652,6 +786,10 @@ local function upgradeTower(player: Player, towerId: any)
 	tower.Stats = Units.getStats(tower.UnitId, tower.Level)
 	tower.Model:SetAttribute("Level", tower.Level)
 	tower.Label.Text = towerLabelText(tower)
+	ring(tower.Position + Vector3.new(0, 0.5, 0), 4, Color3.fromRGB(255, 220, 80))
+	if not Units.upgradeCost(tower.UnitId, tower.Level) and tower.Root then
+		addSparkles(tower.Root, Color3.fromRGB(255, 220, 80))
+	end
 	sendMatch(player)
 	return { ok = true, level = tower.Level }
 end
