@@ -1,0 +1,3038 @@
+<roblox version="4">
+  <Item class="ReplicatedStorage" referent="0">
+    <Properties>
+      <string name="Name">ReplicatedStorage</string>
+    </Properties>
+    <Item class="Folder" referent="1">
+      <Properties>
+        <string name="Name">Shared</string>
+      </Properties>
+      <Item class="ModuleScript" referent="2">
+        <Properties>
+          <string name="Name">Banners</string>
+          <string name="Source"><![CDATA[-- Summon banners. Odds are computed here so the server and the odds screen always agree.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Rarities = require(Shared.Rarities)
+local Units = require(Shared.Units)
+
+local Banners = {}
+
+Banners.Default = "GrandTides"
+
+Banners.List = {
+	GrandTides = {
+		Name = "Grand Tides",
+		Description = "Captain Ironwake and Admiral Crimson have boosted rates!",
+		SingleCost = 50,
+		MultiCost = 450,
+		MultiCount = 10,
+		-- Within a rarity, a featured unit takes this share of that rarity's chance.
+		Featured = { Mythic = "Ironwake", Legendary = "Crimson" },
+		FeaturedShare = 0.5,
+		-- Guaranteed Legendary or better on this roll if none has dropped before it.
+		LegendaryPity = 50,
+		-- Guaranteed Mythic on this roll if none has dropped before it.
+		MythicPity = 250,
+	},
+}
+
+function Banners.getWeights(lucky: boolean)
+	local weights = {}
+	for _, rarity in Rarities.Order do
+		local weight = Rarities.Info[rarity].Weight
+		if lucky and Rarities.LuckyTiers[rarity] then
+			weight *= Rarities.LuckMultiplier
+		end
+		weights[rarity] = weight
+	end
+	return weights
+end
+
+-- Units that can drop at `rarity` on this banner, each with its share (shares add up to 1).
+function Banners.getPool(bannerId: string, rarity: string)
+	local banner = Banners.List[bannerId]
+	local ids = {}
+	for id, def in Units.List do
+		if def.Rarity == rarity then
+			table.insert(ids, id)
+		end
+	end
+	table.sort(ids)
+
+	local pool = {}
+	local featured = banner.Featured[rarity]
+	if featured and #ids > 1 and table.find(ids, featured) then
+		local rest = (1 - banner.FeaturedShare) / (#ids - 1)
+		for _, id in ids do
+			table.insert(pool, { Id = id, Share = if id == featured then banner.FeaturedShare else rest })
+		end
+	else
+		for _, id in ids do
+			table.insert(pool, { Id = id, Share = 1 / #ids })
+		end
+	end
+	return pool
+end
+
+-- Full odds table for the odds screen (percent values).
+function Banners.getOdds(bannerId: string, lucky: boolean)
+	local weights = Banners.getWeights(lucky)
+	local total = 0
+	for _, weight in weights do
+		total += weight
+	end
+
+	local odds = {}
+	for _, rarity in Rarities.Order do
+		local percent = weights[rarity] / total * 100
+		local units = {}
+		for _, entry in Banners.getPool(bannerId, rarity) do
+			table.insert(units, {
+				Id = entry.Id,
+				Name = Units.List[entry.Id].Name,
+				Percent = percent * entry.Share,
+			})
+		end
+		table.insert(odds, { Rarity = rarity, Percent = percent, Units = units })
+	end
+	return odds
+end
+
+return Banners
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="3">
+        <Properties>
+          <string name="Name">Enemies</string>
+          <string name="Source"><![CDATA[-- The Royal Armada and creatures of the deep, marching on your treasure.
+-- Health is multiplied by the wave's HealthMult. BaseDamage is taken from your treasure when they reach it.
+return {
+	Marine = {
+		Name = "Armada Marine",
+		Health = 40,
+		Speed = 8,
+		Reward = 12,
+		BaseDamage = 2,
+		Size = Vector3.new(2, 3, 2),
+		Color = Color3.fromRGB(235, 235, 245),
+	},
+	Corsair = {
+		Name = "Swift Corsair",
+		Health = 26,
+		Speed = 15,
+		Reward = 10,
+		BaseDamage = 2,
+		Size = Vector3.new(1.6, 2.6, 1.6),
+		Color = Color3.fromRGB(90, 200, 120),
+	},
+	Ironclad = {
+		Name = "Ironclad Brute",
+		Health = 230,
+		Speed = 5,
+		Reward = 40,
+		BaseDamage = 8,
+		Size = Vector3.new(3.5, 4.5, 3.5),
+		Color = Color3.fromRGB(110, 110, 125),
+	},
+	Kraken = {
+		Name = "Kraken Spawn",
+		Health = 1600,
+		Speed = 4,
+		Reward = 300,
+		BaseDamage = 40,
+		Size = Vector3.new(7, 7, 7),
+		Color = Color3.fromRGB(150, 40, 120),
+	},
+}
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="4">
+        <Properties>
+          <string name="Name">GameConfig</string>
+          <string name="Source"><![CDATA[return {
+	StartingGems = 300,
+	StartCash = 600, -- doubloons each player starts a match with
+	BaseHealth = 100,
+	BaseSlots = 4,
+	ExtraSlots = 2, -- from the +2 Crew Slots pass
+	MaxInventory = 200,
+	MaxTowersPerPlayer = 15,
+	PathClearance = 5.5, -- towers must be at least this far from the path centre line
+	TowerSpacing = 4, -- minimum distance between towers
+	SellRefund = 0.6, -- share of doubloons returned when selling a placed tower
+	Intermission = 6, -- seconds between waves
+	EndDelay = 8, -- seconds on the victory/defeat screen
+}
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="5">
+        <Properties>
+          <string name="Name">Net</string>
+          <string name="Source"><![CDATA[-- Creates (server) or finds (client) every RemoteEvent / RemoteFunction the game uses.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Net = {}
+
+local DEFINITIONS: { [string]: string } = {
+	-- server -> client
+	DataUpdate = "RemoteEvent",
+	MatchUpdate = "RemoteEvent",
+	Notify = "RemoteEvent",
+	-- client -> server
+	StartGame = "RemoteEvent",
+	RequestState = "RemoteFunction",
+	Summon = "RemoteFunction",
+	GetOdds = "RemoteFunction",
+	Equip = "RemoteFunction",
+	SellUnit = "RemoteFunction",
+	PlaceTower = "RemoteFunction",
+	UpgradeTower = "RemoteFunction",
+	SellTower = "RemoteFunction",
+}
+
+local folder: Folder? = nil
+
+local function getFolder(): Folder
+	if folder then
+		return folder
+	end
+	if RunService:IsServer() then
+		local f = ReplicatedStorage:FindFirstChild("Remotes") :: Folder?
+		if not f then
+			local created = Instance.new("Folder")
+			created.Name = "Remotes"
+			f = created
+		end
+		assert(f)
+		for name, className in DEFINITIONS do
+			if not f:FindFirstChild(name) then
+				local remote = Instance.new(className)
+				remote.Name = name
+				remote.Parent = f
+			end
+		end
+		f.Parent = ReplicatedStorage
+		folder = f
+	else
+		folder = ReplicatedStorage:WaitForChild("Remotes") :: Folder
+	end
+	return folder :: Folder
+end
+
+function Net.init()
+	getFolder()
+end
+
+function Net.event(name: string): RemoteEvent
+	return getFolder():WaitForChild(name) :: RemoteEvent
+end
+
+function Net.func(name: string): RemoteFunction
+	return getFolder():WaitForChild(name) :: RemoteFunction
+end
+
+return Net
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="6">
+        <Properties>
+          <string name="Name">PathUtil</string>
+          <string name="Source"><![CDATA[-- Helpers for the enemy path, shared so the placement preview matches server validation.
+local PathUtil = {}
+
+function PathUtil.getWaypoints(map: Instance): { Vector3 }
+	local parts = map:WaitForChild("Waypoints"):GetChildren()
+	table.sort(parts, function(a, b)
+		return (tonumber(a.Name) or 0) < (tonumber(b.Name) or 0)
+	end)
+	local points = {}
+	for _, part in parts do
+		if part:IsA("BasePart") then
+			table.insert(points, part.Position)
+		end
+	end
+	return points
+end
+
+-- Horizontal distance from a point to the nearest path segment.
+function PathUtil.distanceToPath(point: Vector3, waypoints: { Vector3 }): number
+	local p = Vector2.new(point.X, point.Z)
+	local best = math.huge
+	for i = 1, #waypoints - 1 do
+		local a = Vector2.new(waypoints[i].X, waypoints[i].Z)
+		local b = Vector2.new(waypoints[i + 1].X, waypoints[i + 1].Z)
+		local ab = b - a
+		local lengthSq = ab:Dot(ab)
+		local t = if lengthSq > 0 then math.clamp((p - a):Dot(ab) / lengthSq, 0, 1) else 0
+		best = math.min(best, (p - (a + ab * t)).Magnitude)
+	end
+	return best
+end
+
+function PathUtil.flatDistance(a: Vector3, b: Vector3): number
+	return Vector2.new(a.X - b.X, a.Z - b.Z).Magnitude
+end
+
+return PathUtil
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="7">
+        <Properties>
+          <string name="Name">Products</string>
+          <string name="Source"><![CDATA[-- Robux products. Create these on the Creator Dashboard (your experience > Monetization),
+-- then paste the IDs here. An ID of 0 means "not set up yet" and the shop button is disabled.
+-- The Robux prices are only labels for the shop; the real price is whatever you set on the dashboard.
+local Products = {}
+
+-- Developer Products (can be bought again and again).
+Products.GemPacks = {
+	{ Key = "Gems100", ProductId = 0, Gems = 100, Robux = 25, Label = "Pouch of Gems" },
+	{ Key = "Gems550", ProductId = 0, Gems = 550, Robux = 99, Label = "Sack of Gems" },
+	{ Key = "Gems1200", ProductId = 0, Gems = 1200, Robux = 199, Label = "Chest of Gems" },
+	{ Key = "Gems3000", ProductId = 0, Gems = 3000, Robux = 449, Label = "Captain's Hoard" },
+}
+
+-- Game Passes (bought once, owned forever).
+Products.Passes = {
+	DoubleGems = {
+		PassId = 0,
+		Name = "2x Gems",
+		Description = "Double gems from every wave and victory.",
+		Robux = 199,
+	},
+	Lucky = {
+		PassId = 0,
+		Name = "Lucky Summoner",
+		Description = "1.5x chance of Legendary and Mythic summons.",
+		Robux = 299,
+	},
+	ExtraSlots = {
+		PassId = 0,
+		Name = "+2 Crew Slots",
+		Description = "Bring 6 units into battle instead of 4.",
+		Robux = 149,
+	},
+}
+
+Products.PassOrder = { "DoubleGems", "Lucky", "ExtraSlots" }
+
+return Products
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="8">
+        <Properties>
+          <string name="Name">Rarities</string>
+          <string name="Source"><![CDATA[-- Rarity tiers. Weights are the base summon chances in percent (they add up to 100).
+local Rarities = {}
+
+Rarities.Order = { "Common", "Rare", "Epic", "Legendary", "Mythic" }
+
+Rarities.Info = {
+	Common = { Weight = 60, Color = Color3.fromRGB(190, 190, 190), SellGems = 5 },
+	Rare = { Weight = 28, Color = Color3.fromRGB(70, 150, 255), SellGems = 15 },
+	Epic = { Weight = 9, Color = Color3.fromRGB(170, 80, 255), SellGems = 40 },
+	Legendary = { Weight = 2.5, Color = Color3.fromRGB(255, 190, 40), SellGems = 150 },
+	Mythic = { Weight = 0.5, Color = Color3.fromRGB(255, 60, 90), SellGems = 500 },
+}
+
+-- The "Lucky Summoner" game pass multiplies Legendary and Mythic weights by this.
+Rarities.LuckMultiplier = 1.5
+Rarities.LuckyTiers = { Legendary = true, Mythic = true }
+
+function Rarities.rank(rarity: string): number
+	return table.find(Rarities.Order, rarity) or 0
+end
+
+return Rarities
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="9">
+        <Properties>
+          <string name="Name">Units</string>
+          <string name="Source"><![CDATA[-- The pirate crew. Every character here is original to this game.
+--
+-- Attack types:
+--   Single - hits the enemy furthest along the path
+--   Splash - hits everything within Splash studs of the target
+--   Slow   - splash damage that also slows (Slow = 0.4 means 40% slower for SlowTime seconds)
+--   Chain  - hits the target, then jumps to up to Chains more nearby enemies
+--   Buff   - no attack; boosts damage of towers within Range by Buff (0.25 = +25%)
+--
+-- Upgrades list only the stats that change at each level. Level 0 is the base unit.
+local Units = {}
+
+Units.List = {
+	-- Common
+	Finn = {
+		Name = "Swabbie Finn",
+		Title = "Cutlass Deckhand",
+		Rarity = "Common",
+		Attack = "Single",
+		Color = Color3.fromRGB(70, 110, 200),
+		PlaceCost = 150,
+		Damage = 10,
+		Range = 13,
+		Cooldown = 0.9,
+		Upgrades = {
+			{ Cost = 120, Damage = 15 },
+			{ Cost = 250, Damage = 22, Range = 15 },
+			{ Cost = 450, Damage = 34, Cooldown = 0.75 },
+		},
+	},
+	Pip = {
+		Name = "Lookout Pip",
+		Title = "Crow's Nest Sharpshooter",
+		Rarity = "Common",
+		Attack = "Single",
+		Color = Color3.fromRGB(120, 180, 90),
+		PlaceCost = 200,
+		Damage = 14,
+		Range = 22,
+		Cooldown = 1.4,
+		Upgrades = {
+			{ Cost = 150, Damage = 20 },
+			{ Cost = 300, Damage = 30, Range = 25 },
+			{ Cost = 500, Damage = 45, Cooldown = 1.2 },
+		},
+	},
+	Bo = {
+		Name = "Barrel Bo",
+		Title = "Powder Keg Tosser",
+		Rarity = "Common",
+		Attack = "Splash",
+		Color = Color3.fromRGB(150, 100, 60),
+		PlaceCost = 250,
+		Damage = 9,
+		Splash = 6,
+		Range = 12,
+		Cooldown = 1.6,
+		Upgrades = {
+			{ Cost = 180, Damage = 14 },
+			{ Cost = 320, Damage = 20, Splash = 7 },
+			{ Cost = 550, Damage = 30, Cooldown = 1.35 },
+		},
+	},
+
+	-- Rare
+	Marisol = {
+		Name = "Marisol Twinblade",
+		Title = "Dual-Saber Duelist",
+		Rarity = "Rare",
+		Attack = "Single",
+		Color = Color3.fromRGB(220, 60, 80),
+		PlaceCost = 350,
+		Damage = 8,
+		Range = 14,
+		Cooldown = 0.35,
+		Upgrades = {
+			{ Cost = 250, Damage = 12 },
+			{ Cost = 450, Damage = 17, Range = 16 },
+			{ Cost = 800, Damage = 24, Cooldown = 0.28 },
+		},
+	},
+	Hale = {
+		Name = "Gunner Hale",
+		Title = "Broadside Cannoneer",
+		Rarity = "Rare",
+		Attack = "Splash",
+		Color = Color3.fromRGB(80, 80, 90),
+		PlaceCost = 400,
+		Damage = 22,
+		Splash = 8,
+		Range = 19,
+		Cooldown = 1.8,
+		Upgrades = {
+			{ Cost = 300, Damage = 32 },
+			{ Cost = 550, Damage = 45, Splash = 9 },
+			{ Cost = 900, Damage = 65, Cooldown = 1.5 },
+		},
+	},
+
+	-- Epic
+	Frostbeard = {
+		Name = "Frostbeard",
+		Title = "Captain of the Frozen Sea",
+		Rarity = "Epic",
+		Attack = "Slow",
+		Color = Color3.fromRGB(140, 220, 255),
+		PlaceCost = 550,
+		Damage = 15,
+		Splash = 8,
+		Slow = 0.4,
+		SlowTime = 2,
+		Range = 16,
+		Cooldown = 1.5,
+		Upgrades = {
+			{ Cost = 400, Damage = 22 },
+			{ Cost = 700, Damage = 30, Slow = 0.5, Range = 18 },
+			{ Cost = 1100, Damage = 42, Splash = 10, SlowTime = 3 },
+		},
+	},
+	Nyx = {
+		Name = "Stormcaller Nyx",
+		Title = "Sea Witch of the Gale",
+		Rarity = "Epic",
+		Attack = "Chain",
+		Color = Color3.fromRGB(100, 90, 230),
+		PlaceCost = 600,
+		Damage = 20,
+		Chains = 3,
+		Range = 20,
+		Cooldown = 1.3,
+		Upgrades = {
+			{ Cost = 450, Damage = 28 },
+			{ Cost = 750, Damage = 38, Chains = 4 },
+			{ Cost = 1200, Damage = 52, Chains = 5, Cooldown = 1.1 },
+		},
+	},
+
+	-- Legendary
+	Ada = {
+		Name = "Quartermaster Ada",
+		Title = "Sea Shanty Commander",
+		Rarity = "Legendary",
+		Attack = "Buff",
+		Color = Color3.fromRGB(255, 210, 90),
+		PlaceCost = 700,
+		Damage = 0,
+		Buff = 0.2,
+		Range = 16,
+		Cooldown = 1,
+		Upgrades = {
+			{ Cost = 600, Buff = 0.3 },
+			{ Cost = 1000, Buff = 0.4, Range = 19 },
+			{ Cost = 1600, Buff = 0.55, Range = 22 },
+		},
+	},
+	Crimson = {
+		Name = "Admiral Crimson",
+		Title = "Scourge of the Seven Ports",
+		Rarity = "Legendary",
+		Attack = "Splash",
+		Color = Color3.fromRGB(170, 20, 30),
+		PlaceCost = 850,
+		Damage = 65,
+		Splash = 9,
+		Range = 16,
+		Cooldown = 2,
+		Upgrades = {
+			{ Cost = 700, Damage = 90 },
+			{ Cost = 1200, Damage = 125, Splash = 11 },
+			{ Cost = 1900, Damage = 175, Cooldown = 1.7, Range = 18 },
+		},
+	},
+
+	-- Mythic
+	Ironwake = {
+		Name = "Captain Ironwake",
+		Title = "The Unsinkable",
+		Rarity = "Mythic",
+		Attack = "Single",
+		Color = Color3.fromRGB(40, 40, 50),
+		PlaceCost = 1100,
+		Damage = 170,
+		Range = 25,
+		Cooldown = 2.1,
+		Upgrades = {
+			{ Cost = 900, Damage = 240 },
+			{ Cost = 1500, Damage = 340, Range = 28 },
+			{ Cost = 2500, Damage = 480, Cooldown = 1.8 },
+		},
+	},
+	TideEmpress = {
+		Name = "The Tide Empress",
+		Title = "Queen Beneath the Waves",
+		Rarity = "Mythic",
+		Attack = "Chain",
+		Color = Color3.fromRGB(30, 200, 190),
+		PlaceCost = 1200,
+		Damage = 85,
+		Chains = 6,
+		Range = 26,
+		Cooldown = 1.6,
+		Upgrades = {
+			{ Cost = 1000, Damage = 120 },
+			{ Cost = 1600, Damage = 165, Chains = 7 },
+			{ Cost = 2600, Damage = 230, Chains = 8, Cooldown = 1.35 },
+		},
+	},
+}
+
+-- Every new player starts with this unit.
+Units.Starter = "Finn"
+
+local STAT_KEYS = { "Damage", "Range", "Cooldown", "Splash", "Chains", "Slow", "SlowTime", "Buff" }
+
+function Units.getStats(unitId: string, level: number)
+	local def = Units.List[unitId]
+	local stats = {}
+	for _, key in STAT_KEYS do
+		stats[key] = def[key]
+	end
+	for i = 1, math.min(level, #def.Upgrades) do
+		for key, value in def.Upgrades[i] do
+			if key ~= "Cost" then
+				stats[key] = value
+			end
+		end
+	end
+	return stats
+end
+
+-- Cost to go from `level` to `level + 1`, or nil at max level.
+function Units.upgradeCost(unitId: string, level: number): number?
+	local upgrade = Units.List[unitId].Upgrades[level + 1]
+	return upgrade and upgrade.Cost
+end
+
+function Units.totalSpent(unitId: string, level: number): number
+	local def = Units.List[unitId]
+	local total = def.PlaceCost
+	for i = 1, math.min(level, #def.Upgrades) do
+		total += def.Upgrades[i].Cost
+	end
+	return total
+end
+
+return Units
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="10">
+        <Properties>
+          <string name="Name">Waves</string>
+          <string name="Source"><![CDATA[-- Wave generator. Tweak these numbers to balance difficulty and rewards.
+local Waves = {}
+
+Waves.Max = 20
+Waves.WinGems = 150
+
+function Waves.get(n: number)
+	local groups = {}
+	table.insert(groups, { Enemy = "Marine", Count = 4 + n * 2, Interval = math.max(0.35, 1 - n * 0.03) })
+	if n >= 3 then
+		table.insert(groups, { Enemy = "Corsair", Count = 2 + n, Interval = 0.5 })
+	end
+	if n >= 5 then
+		table.insert(groups, { Enemy = "Ironclad", Count = math.floor(n / 2), Interval = 1.5 })
+	end
+	if n % 5 == 0 then
+		table.insert(groups, { Enemy = "Kraken", Count = math.floor(n / 10) + 1, Interval = 3 })
+	end
+
+	local healthMult = 1 + (n - 1) * 0.18
+	if n > 10 then
+		healthMult += (n - 10) * 0.12
+	end
+
+	return {
+		Groups = groups,
+		HealthMult = healthMult,
+		GemReward = 5 + n, -- gems per player for clearing the wave
+		CashBonus = 100 + n * 20, -- in-match doubloons per player for clearing the wave
+	}
+end
+
+return Waves
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="ServerScriptService" referent="11">
+    <Properties>
+      <string name="Name">ServerScriptService</string>
+    </Properties>
+    <Item class="Script" referent="12">
+      <Properties>
+        <string name="Name">Server</string>
+        <token name="RunContext">0</token>
+        <string name="Source"><![CDATA[-- Server entry point: wires the services together.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared.Net)
+Net.init()
+
+local DataService = require(script.DataService)
+local MonetizationService = require(script.MonetizationService)
+local SummonService = require(script.SummonService)
+local GameService = require(script.GameService)
+
+DataService.Monetization = MonetizationService
+MonetizationService.init(DataService)
+SummonService.init(DataService, MonetizationService)
+GameService.init(DataService, MonetizationService, SummonService)
+
+Net.func("RequestState").OnServerInvoke = function(player)
+	DataService.waitForProfile(player, 15)
+	return {
+		Data = DataService.snapshot(player),
+		Match = GameService.matchSnapshot(player),
+	}
+end
+
+-- Load players last, so every service is ready before their data arrives.
+DataService.init()
+]]></string>
+      </Properties>
+      <Item class="ModuleScript" referent="13">
+        <Properties>
+          <string name="Name">DataService</string>
+          <string name="Source"><![CDATA[-- Loads, caches and saves player data (gems, units, pity counters, purchase history).
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Units = require(Shared.Units)
+local Net = require(Shared.Net)
+local GameConfig = require(Shared.GameConfig)
+
+local STORE_NAME = "PirateTD_PlayerData_v1"
+local AUTOSAVE_INTERVAL = 120
+local MAX_PURCHASE_HISTORY = 50
+
+local DataService = {}
+DataService.Profiles = {} -- [Player] = { Data = table, CanSave = boolean }
+DataService.Monetization = nil -- set by init.server.lua
+
+local storeOk, store = pcall(function()
+	return DataStoreService:GetDataStore(STORE_NAME)
+end)
+if not storeOk then
+	warn("[DataService] DataStores unavailable. Turn on 'Enable Studio Access to API Services' to test saving.")
+end
+
+local function defaultData()
+	return {
+		Gems = GameConfig.StartingGems,
+		Units = {}, -- [uid] = { Id = unitId }
+		NextUid = 1,
+		Equipped = {}, -- array of uids
+		Pity = { Legendary = 0, Mythic = 0 },
+		TotalRolls = 0,
+		Wins = 0,
+		BestWave = 0,
+		Purchases = {}, -- recent receipt PurchaseIds, so a purchase is never granted twice
+	}
+end
+
+local function reconcile(data, template)
+	for key, value in template do
+		if data[key] == nil then
+			data[key] = value
+		elseif type(value) == "table" and type(data[key]) == "table" and next(value) ~= nil and #value == 0 then
+			reconcile(data[key], value)
+		end
+	end
+end
+
+local function storeKey(player: Player): string
+	return "player_" .. player.UserId
+end
+
+function DataService.notify(player: Player, message: string, color: Color3?)
+	Net.event("Notify"):FireClient(player, message, color)
+end
+
+function DataService.getMaxSlots(player: Player): number
+	local monetization = DataService.Monetization
+	if monetization and monetization.has(player, "ExtraSlots") then
+		return GameConfig.BaseSlots + GameConfig.ExtraSlots
+	end
+	return GameConfig.BaseSlots
+end
+
+function DataService.snapshot(player: Player)
+	local profile = DataService.Profiles[player]
+	if not profile then
+		return nil
+	end
+	local data = profile.Data
+	local monetization = DataService.Monetization
+	return {
+		Gems = data.Gems,
+		Units = data.Units,
+		Equipped = data.Equipped,
+		Pity = data.Pity,
+		TotalRolls = data.TotalRolls,
+		Wins = data.Wins,
+		BestWave = data.BestWave,
+		MaxSlots = DataService.getMaxSlots(player),
+		Passes = if monetization then monetization.getOwned(player) else {},
+	}
+end
+
+function DataService.push(player: Player)
+	local snapshot = DataService.snapshot(player)
+	if snapshot then
+		Net.event("DataUpdate"):FireClient(player, snapshot)
+	end
+end
+
+function DataService.unitCount(profile): number
+	local count = 0
+	for _ in profile.Data.Units do
+		count += 1
+	end
+	return count
+end
+
+function DataService.addUnit(profile, unitId: string): string?
+	if DataService.unitCount(profile) >= GameConfig.MaxInventory then
+		return nil
+	end
+	local data = profile.Data
+	local uid = "u" .. data.NextUid
+	data.NextUid += 1
+	data.Units[uid] = { Id = unitId }
+	return uid
+end
+
+function DataService.addGems(player: Player, amount: number)
+	local profile = DataService.Profiles[player]
+	if profile then
+		profile.Data.Gems += amount
+		DataService.push(player)
+	end
+end
+
+function DataService.save(player: Player): boolean
+	local profile = DataService.Profiles[player]
+	if not profile or not profile.CanSave or not storeOk then
+		return false
+	end
+	local data = profile.Data
+	while #data.Purchases > MAX_PURCHASE_HISTORY do
+		table.remove(data.Purchases, 1)
+	end
+	local ok, err = pcall(function()
+		store:SetAsync(storeKey(player), data, { player.UserId })
+	end)
+	if not ok then
+		warn("[DataService] Save failed for", player.Name, err)
+	end
+	return ok
+end
+
+function DataService.load(player: Player)
+	local data = nil
+	local loaded = false
+	if storeOk then
+		for attempt = 1, 3 do
+			local ok, result = pcall(function()
+				return store:GetAsync(storeKey(player))
+			end)
+			if ok then
+				data = result
+				loaded = true
+				break
+			end
+			warn("[DataService] Load attempt", attempt, "failed for", player.Name, result)
+			task.wait(attempt)
+		end
+	end
+
+	-- If loading failed we never save, so a bad load can't wipe someone's real data.
+	local profile = { Data = data or defaultData(), CanSave = loaded }
+	reconcile(profile.Data, defaultData())
+
+	if next(profile.Data.Units) == nil then
+		local uid = DataService.addUnit(profile, Units.Starter)
+		profile.Data.Equipped = { uid }
+	end
+
+	-- Drop equipped entries that point at units which no longer exist.
+	local equipped = {}
+	for _, uid in profile.Data.Equipped do
+		local unit = profile.Data.Units[uid]
+		if unit and Units.List[unit.Id] and not table.find(equipped, uid) then
+			table.insert(equipped, uid)
+		end
+	end
+	profile.Data.Equipped = equipped
+
+	if not player.Parent then
+		return nil
+	end
+	DataService.Profiles[player] = profile
+	if not loaded then
+		DataService.notify(player, "Your save couldn't be loaded, so progress won't be saved this session.", Color3.fromRGB(255, 120, 80))
+	end
+	return profile
+end
+
+-- Waits (up to `timeout` seconds) for a player's profile to finish loading.
+function DataService.waitForProfile(player: Player, timeout: number?)
+	local deadline = os.clock() + (timeout or 10)
+	while not DataService.Profiles[player] and player.Parent and os.clock() < deadline do
+		task.wait(0.1)
+	end
+	return DataService.Profiles[player]
+end
+
+function DataService.init()
+	local function onPlayerAdded(player: Player)
+		local monetization = DataService.Monetization
+		if monetization then
+			monetization.loadPasses(player)
+		end
+		if DataService.load(player) then
+			DataService.push(player)
+		end
+	end
+
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	for _, player in Players:GetPlayers() do
+		task.spawn(onPlayerAdded, player)
+	end
+
+	Players.PlayerRemoving:Connect(function(player)
+		DataService.save(player)
+		DataService.Profiles[player] = nil
+	end)
+
+	game:BindToClose(function()
+		local threads = {}
+		for player in DataService.Profiles do
+			table.insert(threads, task.spawn(DataService.save, player))
+		end
+		task.wait(3)
+	end)
+
+	task.spawn(function()
+		while true do
+			task.wait(AUTOSAVE_INTERVAL)
+			for player in DataService.Profiles do
+				task.spawn(DataService.save, player)
+			end
+		end
+	end)
+end
+
+return DataService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="14">
+        <Properties>
+          <string name="Name">GameService</string>
+          <string name="Source"><![CDATA[-- Runs the match: waves, enemy movement, tower placement/attacks, cash and gem rewards.
+local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared.Net)
+local Units = require(Shared.Units)
+local Rarities = require(Shared.Rarities)
+local Enemies = require(Shared.Enemies)
+local Waves = require(Shared.Waves)
+local GameConfig = require(Shared.GameConfig)
+local PathUtil = require(Shared.PathUtil)
+local MapBuilder = require(script.Parent.MapBuilder)
+
+local GameService = {}
+local DataService = nil
+local Monetization = nil
+
+local MAX_BUFF = 1.0 -- towers can be boosted by at most +100%
+local CHAIN_JUMP_RANGE = 12
+local CHAIN_FALLOFF = 0.85
+
+local state = {
+	Phase = "Lobby", -- Lobby | Playing | Won | Lost
+	Wave = 0,
+	BaseHealth = GameConfig.BaseHealth,
+	Cash = {}, -- [userId] = doubloons
+	Enemies = {},
+	Towers = {}, -- [towerId] = tower
+	NextTowerId = 1,
+}
+
+local map, ground
+local waypoints, cumulative, totalLength
+local towerFolder, enemyFolder
+
+---------------------------------------------------------------------------
+-- Map / path
+---------------------------------------------------------------------------
+
+local function setupMap()
+	map = MapBuilder.getOrBuild()
+	ground = map:WaitForChild("Ground")
+	waypoints = PathUtil.getWaypoints(map)
+	assert(#waypoints >= 2, "Map.Waypoints needs at least 2 parts named 1, 2, 3...")
+
+	cumulative = { 0 }
+	for i = 2, #waypoints do
+		cumulative[i] = cumulative[i - 1] + (waypoints[i] - waypoints[i - 1]).Magnitude
+	end
+	totalLength = cumulative[#waypoints]
+
+	towerFolder = Instance.new("Folder")
+	towerFolder.Name = "Towers"
+	towerFolder.Parent = Workspace
+	enemyFolder = Instance.new("Folder")
+	enemyFolder.Name = "Enemies"
+	enemyFolder.Parent = Workspace
+end
+
+local function pathPosition(distance: number): (Vector3, Vector3)
+	for i = 2, #waypoints do
+		if distance <= cumulative[i] then
+			local a, b = waypoints[i - 1], waypoints[i]
+			local segment = cumulative[i] - cumulative[i - 1]
+			local t = if segment > 0 then (distance - cumulative[i - 1]) / segment else 1
+			return a:Lerp(b, t), (b - a).Unit
+		end
+	end
+	local last = waypoints[#waypoints]
+	return last, (last - waypoints[#waypoints - 1]).Unit
+end
+
+---------------------------------------------------------------------------
+-- Match state replication
+---------------------------------------------------------------------------
+
+function GameService.matchSnapshot(player: Player)
+	return {
+		Phase = state.Phase,
+		Wave = state.Wave,
+		MaxWaves = Waves.Max,
+		BaseHealth = state.BaseHealth,
+		MaxBaseHealth = GameConfig.BaseHealth,
+		Cash = state.Cash[player.UserId] or 0,
+	}
+end
+
+local function sendMatch(player: Player)
+	Net.event("MatchUpdate"):FireClient(player, GameService.matchSnapshot(player))
+end
+
+local function broadcast()
+	for _, player in Players:GetPlayers() do
+		sendMatch(player)
+	end
+end
+
+local function addCash(userId: number, amount: number)
+	if state.Cash[userId] then
+		state.Cash[userId] += amount
+		local player = Players:GetPlayerByUserId(userId)
+		if player then
+			sendMatch(player)
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Effects
+---------------------------------------------------------------------------
+
+local function beam(from: Vector3, to: Vector3, color: Color3, width: number?)
+	local distance = (to - from).Magnitude
+	if distance < 0.1 then
+		return
+	end
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Material = Enum.Material.Neon
+	p.Color = color
+	local w = width or 0.3
+	p.Size = Vector3.new(w, w, distance)
+	p.CFrame = CFrame.lookAt((from + to) / 2, to)
+	p.Parent = Workspace
+	Debris:AddItem(p, 0.12)
+end
+
+local function burst(position: Vector3, radius: number, color: Color3)
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Shape = Enum.PartType.Ball
+	p.Material = Enum.Material.Neon
+	p.Color = color
+	p.Transparency = 0.6
+	p.Size = Vector3.one * radius * 2
+	p.Position = position
+	p.Parent = Workspace
+	Debris:AddItem(p, 0.15)
+end
+
+---------------------------------------------------------------------------
+-- Enemies
+---------------------------------------------------------------------------
+
+local function spawnEnemy(enemyId: string, healthMult: number)
+	local def = Enemies[enemyId]
+	local part = Instance.new("Part")
+	part.Name = def.Name
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.Size = def.Size
+	part.Color = def.Color
+	part.Material = if enemyId == "Kraken" then Enum.Material.Neon else Enum.Material.SmoothPlastic
+
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(60, 8)
+	gui.StudsOffset = Vector3.new(0, def.Size.Y / 2 + 1, 0)
+	gui.AlwaysOnTop = true
+	gui.Parent = part
+	local back = Instance.new("Frame")
+	back.Size = UDim2.fromScale(1, 1)
+	back.BackgroundColor3 = Color3.fromRGB(40, 0, 0)
+	back.BorderSizePixel = 0
+	back.Parent = gui
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.fromScale(1, 1)
+	fill.BackgroundColor3 = Color3.fromRGB(90, 230, 90)
+	fill.BorderSizePixel = 0
+	fill.Parent = back
+
+	local health = math.floor(def.Health * healthMult)
+	local enemy = {
+		Def = def,
+		Part = part,
+		Fill = fill,
+		Health = health,
+		MaxHealth = health,
+		Distance = 0,
+		SlowUntil = 0,
+		SlowFactor = 1,
+		Dead = false,
+	}
+	local position = pathPosition(0)
+	part.CFrame = CFrame.new(position + Vector3.new(0, def.Size.Y / 2, 0))
+	part.Parent = enemyFolder
+	table.insert(state.Enemies, enemy)
+end
+
+local function damageEnemy(enemy, amount: number, tower)
+	if enemy.Dead then
+		return
+	end
+	enemy.Health -= amount
+	if enemy.Health <= 0 then
+		enemy.Dead = true
+		enemy.Part:Destroy()
+		if tower then
+			addCash(tower.OwnerId, enemy.Def.Reward)
+		end
+	else
+		enemy.Fill.Size = UDim2.fromScale(math.max(enemy.Health / enemy.MaxHealth, 0), 1)
+	end
+end
+
+local function clearEnemies()
+	for _, enemy in state.Enemies do
+		if not enemy.Dead then
+			enemy.Dead = true
+			enemy.Part:Destroy()
+		end
+	end
+	table.clear(state.Enemies)
+end
+
+---------------------------------------------------------------------------
+-- Towers
+---------------------------------------------------------------------------
+
+local function towerLabelText(tower): string
+	return ("%s  Lv %d"):format(Units.List[tower.UnitId].Name, tower.Level + 1)
+end
+
+local function buildTowerModel(tower)
+	local def = Units.List[tower.UnitId]
+	local rarityColor = Rarities.Info[def.Rarity].Color
+	local pos = tower.Position
+
+	local model = Instance.new("Model")
+	model.Name = def.Name
+
+	local function piece(props)
+		local p = Instance.new("Part")
+		p.Anchored = true
+		p.CanCollide = false
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		for key, value in props do
+			p[key] = value
+		end
+		p.Parent = model
+		return p
+	end
+
+	piece({
+		Name = "Pedestal",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.6, 4, 4),
+		CFrame = CFrame.new(pos + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = rarityColor,
+		Material = Enum.Material.Neon,
+	})
+	local body = piece({
+		Name = "Body",
+		Size = Vector3.new(2, 3, 1.4),
+		CFrame = CFrame.new(pos + Vector3.new(0, 2.1, 0)),
+		Color = def.Color,
+	})
+	piece({
+		Name = "Head",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(1.6, 1.6, 1.6),
+		CFrame = CFrame.new(pos + Vector3.new(0, 4.4, 0)),
+		Color = Color3.fromRGB(255, 220, 180),
+	})
+	piece({
+		Name = "Hat",
+		Size = Vector3.new(2.4, 0.5, 1.6),
+		CFrame = CFrame.new(pos + Vector3.new(0, 5.3, 0)),
+		Color = Color3.fromRGB(25, 25, 30),
+	})
+	model.PrimaryPart = body
+
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(160, 24)
+	gui.StudsOffset = Vector3.new(0, 4.5, 0)
+	gui.MaxDistance = 120
+	gui.Parent = body
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.TextColor3 = rarityColor
+	label.TextStrokeTransparency = 0.2
+	label.Text = towerLabelText(tower)
+	label.Parent = gui
+
+	model:SetAttribute("TowerId", tower.Id)
+	model:SetAttribute("OwnerId", tower.OwnerId)
+	model:SetAttribute("UnitId", tower.UnitId)
+	model:SetAttribute("Level", tower.Level)
+	model.Parent = towerFolder
+
+	tower.Model = model
+	tower.Label = label
+end
+
+local function removeTower(tower)
+	state.Towers[tower.Id] = nil
+	if tower.Model then
+		tower.Model:Destroy()
+	end
+end
+
+local function clearTowers()
+	for _, tower in state.Towers do
+		removeTower(tower)
+	end
+end
+
+local function towerCount(userId: number): number
+	local count = 0
+	for _, tower in state.Towers do
+		if tower.OwnerId == userId then
+			count += 1
+		end
+	end
+	return count
+end
+
+local function damageMultiplier(tower): number
+	local bonus = 0
+	for _, other in state.Towers do
+		if other ~= tower and other.Stats.Buff then
+			if PathUtil.flatDistance(other.Position, tower.Position) <= other.Stats.Range then
+				bonus += other.Stats.Buff
+			end
+		end
+	end
+	return 1 + math.min(bonus, MAX_BUFF)
+end
+
+local function findTarget(tower)
+	local best, bestDistance = nil, -1
+	for _, enemy in state.Enemies do
+		if not enemy.Dead and enemy.Distance > bestDistance then
+			if PathUtil.flatDistance(enemy.Part.Position, tower.Position) <= tower.Stats.Range then
+				best, bestDistance = enemy, enemy.Distance
+			end
+		end
+	end
+	return best
+end
+
+local function enemiesNear(position: Vector3, radius: number, exclude)
+	local list = {}
+	for _, enemy in state.Enemies do
+		if not enemy.Dead and not (exclude and exclude[enemy]) then
+			if PathUtil.flatDistance(enemy.Part.Position, position) <= radius then
+				table.insert(list, enemy)
+			end
+		end
+	end
+	return list
+end
+
+local function attack(tower, target, now: number)
+	local stats = tower.Stats
+	local def = Units.List[tower.UnitId]
+	local damage = stats.Damage * damageMultiplier(tower)
+	local muzzle = tower.Position + Vector3.new(0, 4, 0)
+	local color = def.Color
+
+	if def.Attack == "Single" then
+		beam(muzzle, target.Part.Position, color)
+		damageEnemy(target, damage, tower)
+	elseif def.Attack == "Splash" or def.Attack == "Slow" then
+		local center = target.Part.Position
+		beam(muzzle, center, color, 0.5)
+		burst(center, stats.Splash, color)
+		for _, enemy in enemiesNear(center, stats.Splash) do
+			if def.Attack == "Slow" then
+				enemy.SlowUntil = now + stats.SlowTime
+				enemy.SlowFactor = math.min(enemy.SlowFactor, 1 - stats.Slow)
+			end
+			damageEnemy(enemy, damage, tower)
+		end
+	elseif def.Attack == "Chain" then
+		local hit = { [target] = true }
+		local current = target
+		local from = muzzle
+		for _ = 0, stats.Chains do
+			beam(from, current.Part.Position, color, 0.25)
+			from = current.Part.Position
+			damageEnemy(current, damage, tower)
+			damage *= CHAIN_FALLOFF
+			local nextTarget, nextDistance = nil, math.huge
+			for _, enemy in enemiesNear(from, CHAIN_JUMP_RANGE, hit) do
+				local d = PathUtil.flatDistance(enemy.Part.Position, from)
+				if d < nextDistance then
+					nextTarget, nextDistance = enemy, d
+				end
+			end
+			if not nextTarget then
+				break
+			end
+			hit[nextTarget] = true
+			current = nextTarget
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Main loop
+---------------------------------------------------------------------------
+
+local function endMatch(won: boolean)
+	if state.Phase ~= "Playing" then
+		return
+	end
+	state.Phase = if won then "Won" else "Lost"
+	clearEnemies()
+	broadcast()
+end
+
+local function step(dt: number)
+	if state.Phase ~= "Playing" then
+		return
+	end
+	local now = os.clock()
+
+	-- Move enemies.
+	for _, enemy in state.Enemies do
+		if not enemy.Dead then
+			if now > enemy.SlowUntil then
+				enemy.SlowFactor = 1
+			end
+			enemy.Distance += enemy.Def.Speed * enemy.SlowFactor * dt
+			if enemy.Distance >= totalLength then
+				enemy.Dead = true
+				enemy.Part:Destroy()
+				state.BaseHealth = math.max(state.BaseHealth - enemy.Def.BaseDamage, 0)
+				broadcast()
+				if state.BaseHealth <= 0 then
+					endMatch(false)
+					return
+				end
+			else
+				local position, direction = pathPosition(enemy.Distance)
+				local center = position + Vector3.new(0, enemy.Def.Size.Y / 2, 0)
+				enemy.Part.CFrame = CFrame.lookAt(center, center + direction)
+			end
+		end
+	end
+
+	-- Remove dead enemies from the list.
+	local alive = {}
+	for _, enemy in state.Enemies do
+		if not enemy.Dead then
+			table.insert(alive, enemy)
+		end
+	end
+	state.Enemies = alive
+
+	-- Towers attack.
+	for _, tower in state.Towers do
+		if Units.List[tower.UnitId].Attack ~= "Buff" and now - tower.LastAttack >= tower.Stats.Cooldown then
+			local target = findTarget(tower)
+			if target then
+				tower.LastAttack = now
+				attack(tower, target, now)
+			end
+		end
+	end
+end
+
+local function resetMatch()
+	clearEnemies()
+	clearTowers()
+	state.Phase = "Lobby"
+	state.Wave = 0
+	state.BaseHealth = GameConfig.BaseHealth
+	table.clear(state.Cash)
+	for _, player in Players:GetPlayers() do
+		state.Cash[player.UserId] = GameConfig.StartCash
+	end
+	broadcast()
+end
+
+local function rewardGems(player: Player, amount: number)
+	local mult = if Monetization.has(player, "DoubleGems") then 2 else 1
+	DataService.addGems(player, amount * mult)
+	return amount * mult
+end
+
+local function runMatch()
+	state.Phase = "Playing"
+	state.BaseHealth = GameConfig.BaseHealth
+	broadcast()
+
+	for wave = 1, Waves.Max do
+		state.Wave = wave
+		broadcast()
+		local info = Waves.get(wave)
+
+		local spawning = true
+		task.spawn(function()
+			for _, group in info.Groups do
+				for _ = 1, group.Count do
+					if state.Phase ~= "Playing" then
+						spawning = false
+						return
+					end
+					spawnEnemy(group.Enemy, info.HealthMult)
+					task.wait(group.Interval)
+				end
+				task.wait(1)
+			end
+			spawning = false
+		end)
+
+		while state.Phase == "Playing" and (spawning or #state.Enemies > 0) do
+			task.wait(0.25)
+		end
+		if state.Phase ~= "Playing" then
+			break
+		end
+
+		for _, player in Players:GetPlayers() do
+			local gems = rewardGems(player, info.GemReward)
+			local profile = DataService.Profiles[player]
+			if profile and wave > profile.Data.BestWave then
+				profile.Data.BestWave = wave
+			end
+			state.Cash[player.UserId] = (state.Cash[player.UserId] or 0) + info.CashBonus
+			DataService.notify(player, ("Wave %d cleared! +%d gems, +%d doubloons"):format(wave, gems, info.CashBonus))
+		end
+		broadcast()
+
+		if wave < Waves.Max then
+			task.wait(GameConfig.Intermission)
+		end
+	end
+
+	if state.Phase == "Playing" then
+		endMatch(true)
+		for _, player in Players:GetPlayers() do
+			local gems = rewardGems(player, Waves.WinGems)
+			local profile = DataService.Profiles[player]
+			if profile then
+				profile.Data.Wins += 1
+				DataService.push(player)
+			end
+			DataService.notify(player, ("VICTORY! The treasure is safe. +%d gems"):format(gems), Color3.fromRGB(255, 210, 90))
+		end
+	else
+		for _, player in Players:GetPlayers() do
+			DataService.notify(player, "The Armada took your treasure... Summon stronger crew and try again!", Color3.fromRGB(255, 100, 100))
+		end
+	end
+
+	task.wait(GameConfig.EndDelay)
+	resetMatch()
+end
+
+---------------------------------------------------------------------------
+-- Remotes
+---------------------------------------------------------------------------
+
+local function placeTower(player: Player, uid: any, position: any)
+	if type(uid) ~= "string" or typeof(position) ~= "Vector3" then
+		return { ok = false, message = "Invalid placement." }
+	end
+	if state.Phase ~= "Lobby" and state.Phase ~= "Playing" then
+		return { ok = false, message = "Wait for the next match." }
+	end
+	local profile = DataService.Profiles[player]
+	if not profile then
+		return { ok = false, message = "Your data is still loading." }
+	end
+	local unit = profile.Data.Units[uid]
+	if not unit or not table.find(profile.Data.Equipped, uid) then
+		return { ok = false, message = "That unit isn't equipped." }
+	end
+	local def = Units.List[unit.Id]
+	local cash = state.Cash[player.UserId] or 0
+	if cash < def.PlaceCost then
+		return { ok = false, message = "Not enough doubloons!" }
+	end
+	if towerCount(player.UserId) >= GameConfig.MaxTowersPerPlayer then
+		return { ok = false, message = "You've placed the maximum number of towers." }
+	end
+
+	-- Snap onto the ground and make sure it's inside the island.
+	local relative = ground.CFrame:PointToObjectSpace(position)
+	if math.abs(relative.X) > ground.Size.X / 2 - 2 or math.abs(relative.Z) > ground.Size.Z / 2 - 2 then
+		return { ok = false, message = "Place it on the island." }
+	end
+	local snapped = Vector3.new(position.X, ground.Position.Y + ground.Size.Y / 2, position.Z)
+	if PathUtil.distanceToPath(snapped, waypoints) < GameConfig.PathClearance then
+		return { ok = false, message = "Too close to the path." }
+	end
+	for _, tower in state.Towers do
+		if PathUtil.flatDistance(tower.Position, snapped) < GameConfig.TowerSpacing then
+			return { ok = false, message = "Too close to another tower." }
+		end
+	end
+
+	state.Cash[player.UserId] = cash - def.PlaceCost
+	local tower = {
+		Id = state.NextTowerId,
+		OwnerId = player.UserId,
+		Uid = uid,
+		UnitId = unit.Id,
+		Level = 0,
+		Position = snapped,
+		Stats = Units.getStats(unit.Id, 0),
+		LastAttack = 0,
+	}
+	state.NextTowerId += 1
+	state.Towers[tower.Id] = tower
+	buildTowerModel(tower)
+	sendMatch(player)
+	return { ok = true, towerId = tower.Id }
+end
+
+local function getOwnedTower(player: Player, towerId: any)
+	local tower = type(towerId) == "number" and state.Towers[towerId]
+	if tower and tower.OwnerId == player.UserId then
+		return tower
+	end
+	return nil
+end
+
+local function upgradeTower(player: Player, towerId: any)
+	local tower = getOwnedTower(player, towerId)
+	if not tower then
+		return { ok = false, message = "That's not your tower." }
+	end
+	local cost = Units.upgradeCost(tower.UnitId, tower.Level)
+	if not cost then
+		return { ok = false, message = "Already max level!" }
+	end
+	local cash = state.Cash[player.UserId] or 0
+	if cash < cost then
+		return { ok = false, message = "Not enough doubloons!" }
+	end
+	state.Cash[player.UserId] = cash - cost
+	tower.Level += 1
+	tower.Stats = Units.getStats(tower.UnitId, tower.Level)
+	tower.Model:SetAttribute("Level", tower.Level)
+	tower.Label.Text = towerLabelText(tower)
+	sendMatch(player)
+	return { ok = true, level = tower.Level }
+end
+
+local function sellTower(player: Player, towerId: any)
+	local tower = getOwnedTower(player, towerId)
+	if not tower then
+		return { ok = false, message = "That's not your tower." }
+	end
+	local refund = math.floor(Units.totalSpent(tower.UnitId, tower.Level) * GameConfig.SellRefund)
+	removeTower(tower)
+	addCash(player.UserId, refund)
+	return { ok = true, refund = refund }
+end
+
+function GameService.init(dataService, monetization, summonService)
+	DataService = dataService
+	Monetization = monetization
+	setupMap()
+
+	summonService.isUnitPlaced = function(player: Player, uid: string): boolean
+		for _, tower in state.Towers do
+			if tower.OwnerId == player.UserId and tower.Uid == uid then
+				return true
+			end
+		end
+		return false
+	end
+
+	Net.func("PlaceTower").OnServerInvoke = placeTower
+	Net.func("UpgradeTower").OnServerInvoke = upgradeTower
+	Net.func("SellTower").OnServerInvoke = sellTower
+	Net.event("StartGame").OnServerEvent:Connect(function(_player)
+		if state.Phase == "Lobby" then
+			task.spawn(runMatch)
+		end
+	end)
+
+	Players.PlayerAdded:Connect(function(player)
+		state.Cash[player.UserId] = GameConfig.StartCash
+		sendMatch(player)
+	end)
+	for _, player in Players:GetPlayers() do
+		state.Cash[player.UserId] = state.Cash[player.UserId] or GameConfig.StartCash
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		for _, tower in state.Towers do
+			if tower.OwnerId == player.UserId then
+				removeTower(tower)
+			end
+		end
+		state.Cash[player.UserId] = nil
+		if #Players:GetPlayers() <= 1 then
+			endMatch(false)
+		end
+	end)
+
+	RunService.Heartbeat:Connect(step)
+end
+
+return GameService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="15">
+        <Properties>
+          <string name="Name">MapBuilder</string>
+          <string name="Source"><![CDATA[-- Builds a starter pirate island if the place has no Workspace.Map yet.
+--
+-- To use your own map instead, make a Model named "Map" in Workspace containing:
+--   Ground    - a Part towers can be placed on
+--   Waypoints - a Folder of Parts named "1", "2", "3"... that enemies walk through in order
+--   Base      - (optional) the treasure enemies are attacking
+local Workspace = game:GetService("Workspace")
+
+local MapBuilder = {}
+
+local PATH_POINTS = {
+	{ -105, -75 },
+	{ 70, -75 },
+	{ 70, -25 },
+	{ -70, -25 },
+	{ -70, 25 },
+	{ 70, 25 },
+	{ 70, 75 },
+	{ -90, 75 },
+}
+local GROUND_TOP = 1
+local PATH_WIDTH = 8
+
+local function part(props)
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	for key, value in props do
+		p[key] = value
+	end
+	return p
+end
+
+function MapBuilder.getOrBuild(): Model
+	local existing = Workspace:FindFirstChild("Map")
+	if existing and existing:FindFirstChild("Ground") and existing:FindFirstChild("Waypoints") then
+		return existing
+	end
+
+	local map = Instance.new("Model")
+	map.Name = "Map"
+
+	part({
+		Name = "Sea",
+		Size = Vector3.new(600, 1, 600),
+		Position = Vector3.new(0, -0.6, 0),
+		Color = Color3.fromRGB(30, 110, 170),
+		Material = Enum.Material.Glass,
+		Transparency = 0.15,
+		CanQuery = false,
+		Parent = map,
+	})
+
+	local ground = part({
+		Name = "Ground",
+		Size = Vector3.new(230, 1, 190),
+		Position = Vector3.new(0, GROUND_TOP - 0.5, 0),
+		Color = Color3.fromRGB(225, 200, 140),
+		Material = Enum.Material.Sand,
+		Parent = map,
+	})
+	map.PrimaryPart = ground
+
+	local waypoints = Instance.new("Folder")
+	waypoints.Name = "Waypoints"
+	waypoints.Parent = map
+
+	local points = {}
+	for i, xz in PATH_POINTS do
+		local position = Vector3.new(xz[1], GROUND_TOP, xz[2])
+		points[i] = position
+		part({
+			Name = tostring(i),
+			Size = Vector3.new(1, 1, 1),
+			Position = position,
+			Transparency = 1,
+			CanCollide = false,
+			CanQuery = false,
+			Parent = waypoints,
+		})
+	end
+
+	-- Boardwalk path between waypoints.
+	for i = 1, #points - 1 do
+		local a, b = points[i], points[i + 1]
+		local length = (b - a).Magnitude + PATH_WIDTH
+		local mid = (a + b) / 2
+		part({
+			Name = "Path",
+			Size = Vector3.new(PATH_WIDTH, 0.3, length),
+			CFrame = CFrame.lookAt(mid, b) + Vector3.new(0, 0.15, 0),
+			Color = Color3.fromRGB(120, 80, 45),
+			Material = Enum.Material.WoodPlanks,
+			CanCollide = false,
+			Parent = map,
+		})
+	end
+
+	-- Enemy landing ship at the start.
+	part({
+		Name = "Spawn",
+		Size = Vector3.new(10, 4, 14),
+		Position = points[1] + Vector3.new(-6, 2, 0),
+		Color = Color3.fromRGB(90, 60, 40),
+		Material = Enum.Material.Wood,
+		CanQuery = false,
+		Parent = map,
+	})
+
+	-- The treasure chest being defended.
+	local base = part({
+		Name = "Base",
+		Size = Vector3.new(8, 6, 6),
+		Position = points[#points] + Vector3.new(-6, 3, 0),
+		Color = Color3.fromRGB(255, 200, 40),
+		Material = Enum.Material.Neon,
+		CanQuery = false,
+		Parent = map,
+	})
+	local label = Instance.new("BillboardGui")
+	label.Size = UDim2.fromOffset(200, 40)
+	label.StudsOffset = Vector3.new(0, 6, 0)
+	label.AlwaysOnTop = true
+	label.Parent = base
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.Text = "🏴‍☠️ TREASURE"
+	text.Font = Enum.Font.FredokaOne
+	text.TextScaled = true
+	text.TextColor3 = Color3.new(1, 1, 1)
+	text.TextStrokeTransparency = 0.3
+	text.Parent = label
+
+	-- Palm trees for decoration (kept away from the path).
+	for _, xz in { { -100, 0 }, { 100, 0 }, { 0, 50 }, { 0, -50 }, { 100, -85 }, { -100, 50 } } do
+		local trunkBase = Vector3.new(xz[1], GROUND_TOP, xz[2])
+		part({
+			Name = "PalmTrunk",
+			Size = Vector3.new(1.5, 12, 1.5),
+			Position = trunkBase + Vector3.new(0, 6, 0),
+			Color = Color3.fromRGB(130, 90, 50),
+			Material = Enum.Material.Wood,
+			Parent = map,
+		})
+		part({
+			Name = "PalmLeaves",
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.new(8, 3, 8),
+			Position = trunkBase + Vector3.new(0, 12.5, 0),
+			Color = Color3.fromRGB(60, 160, 70),
+			Material = Enum.Material.Grass,
+			Parent = map,
+		})
+	end
+
+	local spawnLocation = Instance.new("SpawnLocation")
+	spawnLocation.Anchored = true
+	spawnLocation.Size = Vector3.new(8, 1, 8)
+	spawnLocation.Position = Vector3.new(100, GROUND_TOP + 0.5, 50)
+	spawnLocation.Neutral = true
+	spawnLocation.Duration = 0
+	spawnLocation.Transparency = 0.5
+	spawnLocation.Parent = map
+
+	map.Parent = Workspace
+	return map
+end
+
+return MapBuilder
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="16">
+        <Properties>
+          <string name="Name">MonetizationService</string>
+          <string name="Source"><![CDATA[-- Robux purchases: gem packs (Developer Products) and game passes.
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Products = require(Shared.Products)
+
+local MonetizationService = {}
+local DataService = nil
+local owned = {} -- [Player] = { [passKey] = true }
+
+function MonetizationService.has(player: Player, passKey: string): boolean
+	local passes = owned[player]
+	return passes ~= nil and passes[passKey] == true
+end
+
+function MonetizationService.getOwned(player: Player)
+	return table.clone(owned[player] or {})
+end
+
+function MonetizationService.loadPasses(player: Player)
+	local passes = {}
+	owned[player] = passes
+	for key, pass in Products.Passes do
+		if pass.PassId ~= 0 then
+			local ok, has = pcall(function()
+				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, pass.PassId)
+			end)
+			if ok and has then
+				passes[key] = true
+			end
+		end
+	end
+end
+
+local function findPack(productId: number)
+	for _, pack in Products.GemPacks do
+		if pack.ProductId == productId then
+			return pack
+		end
+	end
+	return nil
+end
+
+local function processReceipt(receipt)
+	local player = Players:GetPlayerByUserId(receipt.PlayerId)
+	if not player then
+		-- Roblox retries the receipt next time they join.
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+
+	local profile = DataService.waitForProfile(player, 10)
+	if not profile or not profile.CanSave then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+
+	local pack = findPack(receipt.ProductId)
+	if not pack then
+		warn("[Monetization] Unknown product", receipt.ProductId)
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+
+	local data = profile.Data
+	if table.find(data.Purchases, receipt.PurchaseId) then
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+
+	data.Gems += pack.Gems
+	table.insert(data.Purchases, receipt.PurchaseId)
+
+	-- Only confirm the purchase once it's safely saved; otherwise undo and let Roblox retry.
+	if not DataService.save(player) then
+		data.Gems -= pack.Gems
+		local index = table.find(data.Purchases, receipt.PurchaseId)
+		if index then
+			table.remove(data.Purchases, index)
+		end
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+
+	DataService.push(player)
+	DataService.notify(player, ("+%d gems! Thanks for supporting the crew."):format(pack.Gems), Color3.fromRGB(120, 220, 255))
+	return Enum.ProductPurchaseDecision.PurchaseGranted
+end
+
+function MonetizationService.init(dataService)
+	DataService = dataService
+	MarketplaceService.ProcessReceipt = processReceipt
+
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
+		if not purchased then
+			return
+		end
+		for key, pass in Products.Passes do
+			if pass.PassId == passId then
+				owned[player] = owned[player] or {}
+				owned[player][key] = true
+				DataService.push(player)
+				DataService.notify(player, pass.Name .. " unlocked!", Color3.fromRGB(255, 210, 90))
+			end
+		end
+	end)
+
+	Players.PlayerRemoving:Connect(function(player)
+		owned[player] = nil
+	end)
+end
+
+return MonetizationService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="17">
+        <Properties>
+          <string name="Name">SummonService</string>
+          <string name="Source"><![CDATA[-- Summoning (rolls), odds, equipping and selling units.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared.Net)
+local Units = require(Shared.Units)
+local Rarities = require(Shared.Rarities)
+local Banners = require(Shared.Banners)
+local GameConfig = require(Shared.GameConfig)
+
+local SummonService = {}
+local DataService = nil
+local Monetization = nil
+local rng = Random.new()
+
+-- Set by GameService so a unit standing on the map can't be sold.
+SummonService.isUnitPlaced = function(_player: Player, _uid: string): boolean
+	return false
+end
+
+local function pickWeighted(weights, allowed)
+	local total = 0
+	for rarity, weight in weights do
+		if not allowed or allowed[rarity] then
+			total += weight
+		end
+	end
+	local roll = rng:NextNumber() * total
+	for _, rarity in Rarities.Order do
+		if not allowed or allowed[rarity] then
+			roll -= weights[rarity]
+			if roll <= 0 then
+				return rarity
+			end
+		end
+	end
+	return Rarities.Order[1]
+end
+
+local function pickUnit(bannerId: string, rarity: string): string
+	local pool = Banners.getPool(bannerId, rarity)
+	local roll = rng:NextNumber()
+	for _, entry in pool do
+		roll -= entry.Share
+		if roll <= 0 then
+			return entry.Id
+		end
+	end
+	return pool[#pool].Id
+end
+
+local function rollOnce(data, bannerId: string, lucky: boolean)
+	local banner = Banners.List[bannerId]
+	local pity = data.Pity
+	local weights = Banners.getWeights(lucky)
+
+	local rarity
+	if pity.Mythic + 1 >= banner.MythicPity then
+		rarity = "Mythic"
+	elseif pity.Legendary + 1 >= banner.LegendaryPity then
+		rarity = pickWeighted(weights, { Legendary = true, Mythic = true })
+	else
+		rarity = pickWeighted(weights, nil)
+	end
+
+	if rarity == "Mythic" then
+		pity.Mythic = 0
+		pity.Legendary = 0
+	elseif rarity == "Legendary" then
+		pity.Legendary = 0
+		pity.Mythic += 1
+	else
+		pity.Legendary += 1
+		pity.Mythic += 1
+	end
+	data.TotalRolls += 1
+	return pickUnit(bannerId, rarity), rarity
+end
+
+local function summon(player: Player, bannerId: any, count: any)
+	if type(bannerId) ~= "string" or not Banners.List[bannerId] then
+		return { ok = false, message = "Unknown banner." }
+	end
+	local banner = Banners.List[bannerId]
+	local cost
+	if count == 1 then
+		cost = banner.SingleCost
+	elseif count == banner.MultiCount then
+		cost = banner.MultiCost
+	else
+		return { ok = false, message = "Invalid summon amount." }
+	end
+
+	local profile = DataService.Profiles[player]
+	if not profile then
+		return { ok = false, message = "Your data is still loading." }
+	end
+	local data = profile.Data
+	if data.Gems < cost then
+		return { ok = false, message = "Not enough gems!", needGems = true }
+	end
+	if DataService.unitCount(profile) + count > GameConfig.MaxInventory then
+		return { ok = false, message = "Your crew is full. Sell some units first." }
+	end
+
+	data.Gems -= cost
+	local lucky = Monetization.has(player, "Lucky")
+	local results = {}
+	for _ = 1, count do
+		local unitId, rarity = rollOnce(data, bannerId, lucky)
+		local uid = DataService.addUnit(profile, unitId)
+		table.insert(results, { Id = unitId, Rarity = rarity, Uid = uid })
+	end
+
+	-- Auto-equip into empty slots so new players can use their pulls right away.
+	local maxSlots = DataService.getMaxSlots(player)
+	for _, result in results do
+		if #data.Equipped < maxSlots and result.Uid then
+			table.insert(data.Equipped, result.Uid)
+		end
+	end
+
+	DataService.push(player)
+	return { ok = true, results = results }
+end
+
+local function equip(player: Player, uid: any)
+	local profile = DataService.Profiles[player]
+	if not profile or type(uid) ~= "string" or not profile.Data.Units[uid] then
+		return { ok = false, message = "Unit not found." }
+	end
+	local data = profile.Data
+	local index = table.find(data.Equipped, uid)
+	if index then
+		if #data.Equipped <= 1 then
+			return { ok = false, message = "You need at least one unit equipped." }
+		end
+		table.remove(data.Equipped, index)
+	else
+		if #data.Equipped >= DataService.getMaxSlots(player) then
+			return { ok = false, message = "All crew slots are full. Unequip someone first." }
+		end
+		table.insert(data.Equipped, uid)
+	end
+	DataService.push(player)
+	return { ok = true }
+end
+
+local function sellUnit(player: Player, uid: any)
+	local profile = DataService.Profiles[player]
+	if not profile or type(uid) ~= "string" or not profile.Data.Units[uid] then
+		return { ok = false, message = "Unit not found." }
+	end
+	local data = profile.Data
+	if DataService.unitCount(profile) <= 1 then
+		return { ok = false, message = "You can't sell your last unit." }
+	end
+	if SummonService.isUnitPlaced(player, uid) then
+		return { ok = false, message = "Remove that unit from the map first." }
+	end
+	local unit = data.Units[uid]
+	local gems = Rarities.Info[Units.List[unit.Id].Rarity].SellGems
+	data.Units[uid] = nil
+	local index = table.find(data.Equipped, uid)
+	if index then
+		table.remove(data.Equipped, index)
+	end
+	if #data.Equipped == 0 then
+		local nextUid = next(data.Units)
+		if nextUid then
+			table.insert(data.Equipped, nextUid)
+		end
+	end
+	data.Gems += gems
+	DataService.push(player)
+	return { ok = true, gems = gems }
+end
+
+function SummonService.init(dataService, monetization)
+	DataService = dataService
+	Monetization = monetization
+
+	Net.func("Summon").OnServerInvoke = summon
+	Net.func("Equip").OnServerInvoke = equip
+	Net.func("SellUnit").OnServerInvoke = sellUnit
+	Net.func("GetOdds").OnServerInvoke = function(player, bannerId)
+		if type(bannerId) ~= "string" or not Banners.List[bannerId] then
+			bannerId = Banners.Default
+		end
+		local lucky = Monetization.has(player, "Lucky")
+		return { Odds = Banners.getOdds(bannerId, lucky), Lucky = lucky }
+	end
+end
+
+return SummonService
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="StarterPlayer" referent="18">
+    <Properties>
+      <string name="Name">StarterPlayer</string>
+    </Properties>
+    <Item class="StarterPlayerScripts" referent="19">
+      <Properties>
+        <string name="Name">StarterPlayerScripts</string>
+      </Properties>
+      <Item class="LocalScript" referent="20">
+        <Properties>
+          <string name="Name">Client</string>
+          <string name="Source"><![CDATA[-- Client: HUD, summon screen, crew inventory, shop, and tower placement.
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared.Net)
+local Units = require(Shared.Units)
+local Rarities = require(Shared.Rarities)
+local Banners = require(Shared.Banners)
+local Products = require(Shared.Products)
+local GameConfig = require(Shared.GameConfig)
+local PathUtil = require(Shared.PathUtil)
+
+local player = Players.LocalPlayer
+local camera = Workspace.CurrentCamera
+
+local data = nil -- latest DataUpdate snapshot
+local match = { Phase = "Lobby", Wave = 0, MaxWaves = 20, BaseHealth = 100, MaxBaseHealth = 100, Cash = 0 }
+
+local FONT = Enum.Font.FredokaOne
+local COLORS = {
+	Panel = Color3.fromRGB(35, 28, 22),
+	PanelLight = Color3.fromRGB(60, 46, 34),
+	Gold = Color3.fromRGB(255, 205, 80),
+	Gem = Color3.fromRGB(110, 220, 255),
+	Good = Color3.fromRGB(80, 200, 110),
+	Bad = Color3.fromRGB(220, 70, 70),
+	Text = Color3.fromRGB(255, 245, 230),
+	Muted = Color3.fromRGB(190, 175, 155),
+}
+
+---------------------------------------------------------------------------
+-- UI helpers
+---------------------------------------------------------------------------
+
+local function new(className: string, props, children)
+	local inst = Instance.new(className)
+	local parent = nil
+	for key, value in props or {} do
+		if key == "Parent" then
+			parent = value
+		else
+			inst[key] = value
+		end
+	end
+	for _, child in children or {} do
+		child.Parent = inst
+	end
+	if parent then
+		inst.Parent = parent
+	end
+	return inst
+end
+
+local function corner(radius: number?)
+	return new("UICorner", { CornerRadius = UDim.new(0, radius or 10) })
+end
+
+local function stroke(color: Color3?, thickness: number?)
+	return new("UIStroke", { Color = color or Color3.new(0, 0, 0), Thickness = thickness or 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+end
+
+local function label(props)
+	props.BackgroundTransparency = props.BackgroundTransparency or 1
+	props.Font = props.Font or FONT
+	props.TextColor3 = props.TextColor3 or COLORS.Text
+	props.TextScaled = if props.TextScaled == nil then true else props.TextScaled
+	return new("TextLabel", props)
+end
+
+local function button(props, onClick)
+	props.Font = props.Font or FONT
+	props.TextColor3 = props.TextColor3 or COLORS.Text
+	props.TextScaled = if props.TextScaled == nil then true else props.TextScaled
+	props.AutoButtonColor = true
+	local b = new("TextButton", props, { corner(8), stroke(Color3.new(0, 0, 0), 2) })
+	new("UIPadding", {
+		PaddingLeft = UDim.new(0, 6),
+		PaddingRight = UDim.new(0, 6),
+		PaddingTop = UDim.new(0, 3),
+		PaddingBottom = UDim.new(0, 3),
+		Parent = b,
+	})
+	if onClick then
+		b.Activated:Connect(onClick)
+	end
+	return b
+end
+
+local gui = new("ScreenGui", {
+	Name = "PirateTD",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = false,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	Parent = player:WaitForChild("PlayerGui"),
+})
+
+---------------------------------------------------------------------------
+-- Toasts
+---------------------------------------------------------------------------
+
+local toastList = new("Frame", {
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 70),
+	Size = UDim2.new(0, 420, 0, 200),
+	ZIndex = 50,
+	Parent = gui,
+}, {
+	new("UIListLayout", { Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center }),
+})
+
+local function toast(message: string, color: Color3?)
+	local t = label({
+		Text = message,
+		Size = UDim2.new(1, 0, 0, 34),
+		BackgroundTransparency = 0.15,
+		BackgroundColor3 = COLORS.Panel,
+		TextColor3 = color or COLORS.Text,
+		ZIndex = 50,
+		Parent = toastList,
+	})
+	corner(8).Parent = t
+	new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 5), Parent = t })
+	task.delay(3, function()
+		TweenService:Create(t, TweenInfo.new(0.4), { BackgroundTransparency = 1, TextTransparency = 1 }):Play()
+		task.wait(0.45)
+		t:Destroy()
+	end)
+end
+
+local function showResult(result)
+	if result and not result.ok and result.message then
+		toast(result.message, COLORS.Bad)
+	end
+	return result and result.ok
+end
+
+---------------------------------------------------------------------------
+-- Top bar
+---------------------------------------------------------------------------
+
+local topBar = new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 8),
+	Size = UDim2.new(0, 620, 0, 48),
+	BackgroundColor3 = COLORS.Panel,
+	BackgroundTransparency = 0.1,
+	Parent = gui,
+}, {
+	corner(12),
+	stroke(COLORS.Gold, 2),
+	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), VerticalAlignment = Enum.VerticalAlignment.Center, HorizontalAlignment = Enum.HorizontalAlignment.Center }),
+	new("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }),
+})
+
+local gemsLabel = label({ Text = "💎 0", TextColor3 = COLORS.Gem, Size = UDim2.new(0, 110, 0, 32), Parent = topBar })
+local cashLabel = label({ Text = "🪙 0", TextColor3 = COLORS.Gold, Size = UDim2.new(0, 110, 0, 32), Parent = topBar })
+local waveLabel = label({ Text = "Wave 0/20", Size = UDim2.new(0, 120, 0, 32), Parent = topBar })
+local baseLabel = label({ Text = "❤️ 100", TextColor3 = Color3.fromRGB(255, 130, 130), Size = UDim2.new(0, 100, 0, 32), Parent = topBar })
+local startButton = button({
+	Text = "⚔️ Start",
+	BackgroundColor3 = COLORS.Good,
+	Size = UDim2.new(0, 110, 0, 36),
+	Parent = topBar,
+}, function()
+	Net.event("StartGame"):FireServer()
+end)
+
+local phaseBanner = label({
+	Text = "",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.35),
+	Size = UDim2.new(0, 600, 0, 90),
+	TextColor3 = COLORS.Gold,
+	TextStrokeTransparency = 0,
+	Visible = false,
+	Parent = gui,
+})
+
+---------------------------------------------------------------------------
+-- Windows
+---------------------------------------------------------------------------
+
+local windows = {}
+
+local function makeWindow(name: string, title: string, size: UDim2)
+	local frame = new("Frame", {
+		Name = name,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.52),
+		Size = size,
+		BackgroundColor3 = COLORS.Panel,
+		Visible = false,
+		ZIndex = 10,
+		Parent = gui,
+	}, {
+		corner(14),
+		stroke(COLORS.Gold, 3),
+		new("UISizeConstraint", { MaxSize = Vector2.new(size.X.Offset, size.Y.Offset) }),
+	})
+	label({ Text = title, Position = UDim2.new(0, 16, 0, 8), Size = UDim2.new(1, -80, 0, 36), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = COLORS.Gold, ZIndex = 11, Parent = frame })
+	button({ Text = "X", BackgroundColor3 = COLORS.Bad, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 10), Size = UDim2.new(0, 36, 0, 36), ZIndex = 11, Parent = frame }, function()
+		frame.Visible = false
+	end)
+	local content = new("Frame", { BackgroundTransparency = 1, Position = UDim2.new(0, 14, 0, 54), Size = UDim2.new(1, -28, 1, -68), ZIndex = 11, Parent = frame })
+	windows[name] = frame
+	return frame, content
+end
+
+local function openWindow(name: string)
+	for windowName, frame in windows do
+		frame.Visible = (windowName == name) and not frame.Visible
+	end
+end
+
+local function scrolling(parent, props)
+	props = props or {}
+	props.BackgroundTransparency = 1
+	props.ScrollBarThickness = 6
+	props.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	props.CanvasSize = UDim2.new()
+	props.BorderSizePixel = 0
+	props.ZIndex = 11
+	props.Parent = parent
+	return new("ScrollingFrame", props)
+end
+
+---------------------------------------------------------------------------
+-- Summon window
+---------------------------------------------------------------------------
+
+local banner = Banners.List[Banners.Default]
+local summonWindow, summonContent = makeWindow("Summon", "🏴‍☠️ Summon: " .. banner.Name, UDim2.new(0, 640, 0, 440))
+
+label({ Text = banner.Description, Size = UDim2.new(1, 0, 0, 24), TextColor3 = COLORS.Muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11, Parent = summonContent })
+local pityLabel = label({ Text = "", Position = UDim2.new(0, 0, 0, 28), Size = UDim2.new(1, 0, 0, 22), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11, Parent = summonContent })
+
+label({ Text = "Drop rates", Position = UDim2.new(0, 0, 0, 58), Size = UDim2.new(1, 0, 0, 22), TextColor3 = COLORS.Gold, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11, Parent = summonContent })
+local oddsList = scrolling(summonContent, { Position = UDim2.new(0, 0, 0, 84), Size = UDim2.new(1, 0, 1, -150) })
+new("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder, Parent = oddsList })
+
+local summonButtons = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, 0), Size = UDim2.new(1, 0, 0, 54), ZIndex = 11, Parent = summonContent }, {
+	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 12), HorizontalAlignment = Enum.HorizontalAlignment.Center }),
+})
+
+local function refreshOdds()
+	local ok, response = pcall(function()
+		return Net.func("GetOdds"):InvokeServer(Banners.Default)
+	end)
+	if not ok or not response then
+		return
+	end
+	for _, child in oddsList:GetChildren() do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	local order = 0
+	local function row(text: string, color: Color3, height: number)
+		order += 1
+		label({ Text = text, TextColor3 = color, Size = UDim2.new(1, -10, 0, height), TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = order, ZIndex = 11, Parent = oddsList })
+	end
+	if response.Lucky then
+		row("🍀 Lucky Summoner active: 1.5x Legendary & Mythic chance", COLORS.Good, 20)
+	end
+	for _, tier in response.Odds do
+		row(("%s  %.2f%%"):format(tier.Rarity, tier.Percent), Rarities.Info[tier.Rarity].Color, 22)
+		for _, unit in tier.Units do
+			row(("      %s  %.3f%%"):format(unit.Name, unit.Percent), COLORS.Muted, 17)
+		end
+	end
+end
+
+-- Results overlay
+local resultsOverlay = new("Frame", {
+	BackgroundColor3 = Color3.new(0, 0, 0),
+	BackgroundTransparency = 0.35,
+	Size = UDim2.fromScale(1, 1),
+	Visible = false,
+	ZIndex = 30,
+	Parent = gui,
+})
+local resultsGrid = new("Frame", {
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.48),
+	Size = UDim2.new(0, 660, 0, 300),
+	ZIndex = 31,
+	Parent = resultsOverlay,
+}, {
+	new("UIGridLayout", { CellSize = UDim2.new(0, 120, 0, 140), CellPadding = UDim2.new(0, 10, 0, 10), HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }),
+})
+button({ Text = "Continue", BackgroundColor3 = COLORS.Good, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.48, 170), Size = UDim2.new(0, 180, 0, 46), ZIndex = 31, Parent = resultsOverlay }, function()
+	resultsOverlay.Visible = false
+end)
+
+local function showSummonResults(results)
+	for _, child in resultsGrid:GetChildren() do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	resultsOverlay.Visible = true
+	local best = 0
+	for i, result in results do
+		local def = Units.List[result.Id]
+		local rarityColor = Rarities.Info[result.Rarity].Color
+		best = math.max(best, Rarities.rank(result.Rarity))
+		local card = new("Frame", { BackgroundColor3 = COLORS.PanelLight, LayoutOrder = i, ZIndex = 32, Parent = resultsGrid }, {
+			corner(10),
+			stroke(rarityColor, if Rarities.rank(result.Rarity) >= 4 then 4 else 2),
+		})
+		new("Frame", { BackgroundColor3 = def.Color, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.new(0, 56, 0, 56), ZIndex = 33, Parent = card }, { corner(28), stroke(rarityColor, 3) })
+		label({ Text = def.Name, Position = UDim2.new(0, 6, 0, 72), Size = UDim2.new(1, -12, 0, 36), ZIndex = 33, Parent = card })
+		label({ Text = result.Rarity, TextColor3 = rarityColor, Position = UDim2.new(0, 6, 0, 110), Size = UDim2.new(1, -12, 0, 22), ZIndex = 33, Parent = card })
+	end
+	if best >= Rarities.rank("Legendary") then
+		toast(if best >= Rarities.rank("Mythic") then "✨ MYTHIC PULL! ✨" else "⭐ Legendary pull! ⭐", COLORS.Gold)
+	end
+end
+
+local summonBusy = false
+local function doSummon(count: number)
+	if summonBusy then
+		return
+	end
+	summonBusy = true
+	local ok, result = pcall(function()
+		return Net.func("Summon"):InvokeServer(Banners.Default, count)
+	end)
+	summonBusy = false
+	if not ok then
+		toast("Summon failed, try again.", COLORS.Bad)
+		return
+	end
+	if showResult(result) then
+		showSummonResults(result.results)
+	elseif result and result.needGems then
+		openWindow("Shop")
+	end
+end
+
+button({ Text = ("Summon x1  💎%d"):format(banner.SingleCost), BackgroundColor3 = Color3.fromRGB(60, 130, 210), Size = UDim2.new(0, 230, 0, 50), ZIndex = 12, Parent = summonButtons }, function()
+	doSummon(1)
+end)
+button({ Text = ("Summon x%d  💎%d"):format(banner.MultiCount, banner.MultiCost), BackgroundColor3 = Color3.fromRGB(200, 120, 30), Size = UDim2.new(0, 230, 0, 50), ZIndex = 12, Parent = summonButtons }, function()
+	doSummon(banner.MultiCount)
+end)
+
+---------------------------------------------------------------------------
+-- Crew (inventory) window
+---------------------------------------------------------------------------
+
+local crewWindow, crewContent = makeWindow("Crew", "⚓ Your Crew", UDim2.new(0, 680, 0, 440))
+local crewHeader = label({ Text = "", Size = UDim2.new(1, 0, 0, 24), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = COLORS.Muted, ZIndex = 11, Parent = crewContent })
+local crewGrid = scrolling(crewContent, { Position = UDim2.new(0, 0, 0, 30), Size = UDim2.new(1, 0, 1, -30) })
+new("UIGridLayout", { CellSize = UDim2.new(0, 150, 0, 150), CellPadding = UDim2.new(0, 8, 0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = crewGrid })
+
+local function sortedUnits()
+	local list = {}
+	for uid, unit in data.Units do
+		local def = Units.List[unit.Id]
+		if def then
+			table.insert(list, { Uid = uid, Id = unit.Id, Def = def, Equipped = table.find(data.Equipped, uid) ~= nil })
+		end
+	end
+	table.sort(list, function(a, b)
+		if a.Equipped ~= b.Equipped then
+			return a.Equipped
+		end
+		local ra, rb = Rarities.rank(a.Def.Rarity), Rarities.rank(b.Def.Rarity)
+		if ra ~= rb then
+			return ra > rb
+		end
+		if a.Def.Name ~= b.Def.Name then
+			return a.Def.Name < b.Def.Name
+		end
+		return a.Uid < b.Uid
+	end)
+	return list
+end
+
+local function refreshCrew()
+	if not data then
+		return
+	end
+	for _, child in crewGrid:GetChildren() do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	local list = sortedUnits()
+	crewHeader.Text = ("Equipped %d/%d   •   %d units   •   Wins %d   •   Best wave %d"):format(#data.Equipped, data.MaxSlots, #list, data.Wins, data.BestWave)
+	for i, entry in list do
+		local def = entry.Def
+		local rarityColor = Rarities.Info[def.Rarity].Color
+		local stats = Units.getStats(entry.Id, 0)
+		local card = new("Frame", { BackgroundColor3 = COLORS.PanelLight, LayoutOrder = i, ZIndex = 12, Parent = crewGrid }, {
+			corner(10),
+			stroke(if entry.Equipped then COLORS.Good else rarityColor, if entry.Equipped then 3 else 2),
+		})
+		label({ Text = def.Name, Position = UDim2.new(0, 6, 0, 4), Size = UDim2.new(1, -12, 0, 24), ZIndex = 13, Parent = card })
+		label({ Text = def.Rarity .. " • " .. def.Attack, TextColor3 = rarityColor, Position = UDim2.new(0, 6, 0, 28), Size = UDim2.new(1, -12, 0, 18), ZIndex = 13, Parent = card })
+		local statText = if def.Attack == "Buff"
+			then ("+%d%% dmg aura  •  Rng %d"):format(math.round(stats.Buff * 100), stats.Range)
+			else ("Dmg %d  •  Rng %d  •  %.2fs"):format(stats.Damage, stats.Range, stats.Cooldown)
+		label({ Text = statText, TextColor3 = COLORS.Muted, Position = UDim2.new(0, 6, 0, 50), Size = UDim2.new(1, -12, 0, 16), ZIndex = 13, Parent = card })
+		label({ Text = ("Place: 🪙%d"):format(def.PlaceCost), TextColor3 = COLORS.Gold, Position = UDim2.new(0, 6, 0, 70), Size = UDim2.new(1, -12, 0, 16), ZIndex = 13, Parent = card })
+
+		button({
+			Text = if entry.Equipped then "Unequip" else "Equip",
+			BackgroundColor3 = if entry.Equipped then Color3.fromRGB(120, 100, 80) else COLORS.Good,
+			Position = UDim2.new(0, 6, 1, -60),
+			Size = UDim2.new(1, -12, 0, 26),
+			ZIndex = 13,
+			Parent = card,
+		}, function()
+			showResult(Net.func("Equip"):InvokeServer(entry.Uid))
+		end)
+		local sellValue = Rarities.Info[def.Rarity].SellGems
+		button({
+			Text = ("Sell 💎%d"):format(sellValue),
+			BackgroundColor3 = COLORS.Bad,
+			Position = UDim2.new(0, 6, 1, -30),
+			Size = UDim2.new(1, -12, 0, 24),
+			ZIndex = 13,
+			Parent = card,
+		}, function()
+			local result = Net.func("SellUnit"):InvokeServer(entry.Uid)
+			if showResult(result) then
+				toast(("Sold %s for 💎%d"):format(def.Name, result.gems), COLORS.Gem)
+			end
+		end)
+	end
+end
+
+---------------------------------------------------------------------------
+-- Shop window
+---------------------------------------------------------------------------
+
+local shopWindow, shopContent = makeWindow("Shop", "💰 Shop", UDim2.new(0, 640, 0, 420))
+local shopList = scrolling(shopContent, { Size = UDim2.fromScale(1, 1) })
+new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = shopList })
+
+local function refreshShop()
+	for _, child in shopList:GetChildren() do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	local order = 0
+	local function heading(text: string)
+		order += 1
+		label({ Text = text, TextColor3 = COLORS.Gold, Size = UDim2.new(1, -10, 0, 26), TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = order, ZIndex = 12, Parent = shopList })
+	end
+	local function item(title: string, subtitle: string, buttonText: string, enabled: boolean, onBuy)
+		order += 1
+		local row = new("Frame", { BackgroundColor3 = COLORS.PanelLight, Size = UDim2.new(1, -10, 0, 58), LayoutOrder = order, ZIndex = 12, Parent = shopList }, { corner(10) })
+		label({ Text = title, Position = UDim2.new(0, 10, 0, 6), Size = UDim2.new(1, -170, 0, 24), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 13, Parent = row })
+		label({ Text = subtitle, TextColor3 = COLORS.Muted, Position = UDim2.new(0, 10, 0, 32), Size = UDim2.new(1, -170, 0, 18), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 13, Parent = row })
+		local b = button({
+			Text = buttonText,
+			BackgroundColor3 = if enabled then COLORS.Good else Color3.fromRGB(90, 90, 90),
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -10, 0.5, 0),
+			Size = UDim2.new(0, 140, 0, 38),
+			ZIndex = 13,
+			Parent = row,
+		}, function()
+			if enabled then
+				onBuy()
+			end
+		end)
+		b.AutoButtonColor = enabled
+	end
+
+	heading("Gem packs")
+	for _, pack in Products.GemPacks do
+		local configured = pack.ProductId ~= 0
+		item(("%s  💎%d"):format(pack.Label, pack.Gems), "Use gems to summon new crew", if configured then ("R$ %d"):format(pack.Robux) else "Not set up", configured, function()
+			MarketplaceService:PromptProductPurchase(player, pack.ProductId)
+		end)
+	end
+
+	heading("Game passes")
+	local owned = if data then data.Passes else {}
+	for _, key in Products.PassOrder do
+		local pass = Products.Passes[key]
+		local configured = pass.PassId ~= 0
+		local isOwned = owned[key] == true
+		local text = if isOwned then "Owned ✓" elseif configured then ("R$ %d"):format(pass.Robux) else "Not set up"
+		item(pass.Name, pass.Description, text, configured and not isOwned, function()
+			MarketplaceService:PromptGamePassPurchase(player, pass.PassId)
+		end)
+	end
+end
+
+---------------------------------------------------------------------------
+-- Side menu
+---------------------------------------------------------------------------
+
+local sideMenu = new("Frame", {
+	AnchorPoint = Vector2.new(0, 0.5),
+	Position = UDim2.new(0, 10, 0.5, 0),
+	Size = UDim2.new(0, 120, 0, 190),
+	BackgroundTransparency = 1,
+	Parent = gui,
+}, {
+	new("UIListLayout", { Padding = UDim.new(0, 10) }),
+})
+button({ Text = "🏴‍☠️ Summon", BackgroundColor3 = Color3.fromRGB(200, 120, 30), Size = UDim2.new(1, 0, 0, 54), Parent = sideMenu }, function()
+	refreshOdds()
+	openWindow("Summon")
+end)
+button({ Text = "⚓ Crew", BackgroundColor3 = Color3.fromRGB(60, 130, 210), Size = UDim2.new(1, 0, 0, 54), Parent = sideMenu }, function()
+	refreshCrew()
+	openWindow("Crew")
+end)
+button({ Text = "💰 Shop", BackgroundColor3 = COLORS.Good, Size = UDim2.new(1, 0, 0, 54), Parent = sideMenu }, function()
+	refreshShop()
+	openWindow("Shop")
+end)
+
+---------------------------------------------------------------------------
+-- Hotbar + placement
+---------------------------------------------------------------------------
+
+local hotbar = new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -12),
+	Size = UDim2.new(0, 620, 0, 92),
+	BackgroundTransparency = 1,
+	Parent = gui,
+}, {
+	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), HorizontalAlignment = Enum.HorizontalAlignment.Center }),
+})
+
+local map = Workspace:WaitForChild("Map")
+local waypoints = PathUtil.getWaypoints(map)
+local towersFolder = Workspace:WaitForChild("Towers")
+
+local placing = nil -- { Uid, Id, Ghost, Ring }
+local selectedTower = nil -- Model
+
+local function cancelPlacing()
+	if placing then
+		placing.Ghost:Destroy()
+		placing.Ring:Destroy()
+		placing = nil
+	end
+end
+
+local function startPlacing(uid: string)
+	cancelPlacing()
+	local unit = data and data.Units[uid]
+	if not unit then
+		return
+	end
+	local def = Units.List[unit.Id]
+	local range = Units.getStats(unit.Id, 0).Range
+	local ghost = new("Part", {
+		Anchored = true,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		Size = Vector3.new(2, 5, 2),
+		Color = def.Color,
+		Transparency = 0.4,
+		Material = Enum.Material.Neon,
+		Parent = Workspace,
+	})
+	local ring = new("Part", {
+		Anchored = true,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.2, range * 2, range * 2),
+		Transparency = 0.75,
+		Material = Enum.Material.Neon,
+		Parent = Workspace,
+	})
+	placing = { Uid = uid, Id = unit.Id, Ghost = ghost, Ring = ring, Valid = false, Position = nil }
+	toast(("Placing %s — click the island to place, Q to cancel"):format(def.Name), COLORS.Muted)
+end
+
+local function refreshHotbar()
+	for _, child in hotbar:GetChildren() do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	if not data then
+		return
+	end
+	for i, uid in data.Equipped do
+		local unit = data.Units[uid]
+		local def = unit and Units.List[unit.Id]
+		if def then
+			local rarityColor = Rarities.Info[def.Rarity].Color
+			local slot = button({
+				Text = "",
+				BackgroundColor3 = COLORS.Panel,
+				Size = UDim2.new(0, 96, 0, 88),
+				LayoutOrder = i,
+				Parent = hotbar,
+			}, function()
+				startPlacing(uid)
+			end)
+			slot:FindFirstChildOfClass("UIStroke").Color = rarityColor
+			new("Frame", { BackgroundColor3 = def.Color, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2), Size = UDim2.new(0, 34, 0, 34), Parent = slot }, { corner(17) })
+			label({ Text = def.Name, Position = UDim2.new(0, 0, 0, 38), Size = UDim2.new(1, 0, 0, 18), Parent = slot })
+			label({ Text = ("🪙%d"):format(def.PlaceCost), TextColor3 = COLORS.Gold, Position = UDim2.new(0, 0, 0, 58), Size = UDim2.new(1, 0, 0, 18), Parent = slot })
+			label({ Text = tostring(i), TextColor3 = COLORS.Muted, Position = UDim2.new(0, 0, 0, 0), Size = UDim2.new(0, 14, 0, 14), Parent = slot })
+		end
+	end
+end
+
+-- `fromViewport` = true for GetMouseLocation() coordinates, false for InputObject.Position.
+local function mouseRay(position: Vector2, fromViewport: boolean)
+	local ray = if fromViewport
+		then camera:ViewportPointToRay(position.X, position.Y)
+		else camera:ScreenPointToRay(position.X, position.Y)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local exclude = { towersFolder }
+	if player.Character then
+		table.insert(exclude, player.Character)
+	end
+	params.FilterDescendantsInstances = exclude
+	return Workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
+end
+
+local function placementValid(position: Vector3): boolean
+	local ground = map:FindFirstChild("Ground")
+	if not ground then
+		return false
+	end
+	local relative = ground.CFrame:PointToObjectSpace(position)
+	if math.abs(relative.X) > ground.Size.X / 2 - 2 or math.abs(relative.Z) > ground.Size.Z / 2 - 2 then
+		return false
+	end
+	if PathUtil.distanceToPath(position, waypoints) < GameConfig.PathClearance then
+		return false
+	end
+	for _, model in towersFolder:GetChildren() do
+		if model:IsA("Model") and model.PrimaryPart and PathUtil.flatDistance(model.PrimaryPart.Position, position) < GameConfig.TowerSpacing then
+			return false
+		end
+	end
+	return true
+end
+
+RunService.RenderStepped:Connect(function()
+	if not placing then
+		return
+	end
+	local hit = mouseRay(UserInputService:GetMouseLocation(), true)
+	if hit then
+		local ground = map:FindFirstChild("Ground")
+		local y = if ground then ground.Position.Y + ground.Size.Y / 2 else hit.Position.Y
+		local position = Vector3.new(hit.Position.X, y, hit.Position.Z)
+		local valid = placementValid(position)
+		placing.Position = position
+		placing.Valid = valid
+		placing.Ghost.CFrame = CFrame.new(position + Vector3.new(0, 2.5, 0))
+		placing.Ring.CFrame = CFrame.new(position + Vector3.new(0, 0.15, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		local color = if valid then COLORS.Good else COLORS.Bad
+		placing.Ghost.Color = color
+		placing.Ring.Color = color
+	end
+end)
+
+local function tryPlace(screenPosition: Vector2)
+	if not placing then
+		return
+	end
+	local hit = mouseRay(screenPosition, false)
+	if not hit then
+		return
+	end
+	local current = placing
+	local result = Net.func("PlaceTower"):InvokeServer(current.Uid, hit.Position)
+	if showResult(result) then
+		cancelPlacing()
+	end
+end
+
+---------------------------------------------------------------------------
+-- Tower panel (upgrade / sell)
+---------------------------------------------------------------------------
+
+local towerPanel = new("Frame", {
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(1, -10, 0.5, 0),
+	Size = UDim2.new(0, 240, 0, 220),
+	BackgroundColor3 = COLORS.Panel,
+	Visible = false,
+	Parent = gui,
+}, { corner(12), stroke(COLORS.Gold, 2) })
+local towerTitle = label({ Text = "", Position = UDim2.new(0, 10, 0, 8), Size = UDim2.new(1, -20, 0, 26), Parent = towerPanel })
+local towerInfo = label({ Text = "", TextScaled = false, TextSize = 16, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = COLORS.Muted, Position = UDim2.new(0, 10, 0, 40), Size = UDim2.new(1, -20, 0, 80), Parent = towerPanel })
+local upgradeButton = button({ Text = "Upgrade", BackgroundColor3 = COLORS.Good, Position = UDim2.new(0, 10, 1, -90), Size = UDim2.new(1, -20, 0, 36), Parent = towerPanel })
+local sellButton = button({ Text = "Sell", BackgroundColor3 = COLORS.Bad, Position = UDim2.new(0, 10, 1, -46), Size = UDim2.new(1, -20, 0, 36), Parent = towerPanel })
+
+local selectionBox = new("SelectionBox", { Color3 = COLORS.Gold, LineThickness = 0.08, Parent = gui })
+
+local function refreshTowerPanel()
+	if not selectedTower or not selectedTower.Parent then
+		selectedTower = nil
+		towerPanel.Visible = false
+		selectionBox.Adornee = nil
+		return
+	end
+	local unitId = selectedTower:GetAttribute("UnitId")
+	local level = selectedTower:GetAttribute("Level") or 0
+	local mine = selectedTower:GetAttribute("OwnerId") == player.UserId
+	local def = Units.List[unitId]
+	local stats = Units.getStats(unitId, level)
+	towerTitle.Text = ("%s  Lv %d"):format(def.Name, level + 1)
+	towerTitle.TextColor3 = Rarities.Info[def.Rarity].Color
+	local lines = { def.Title, ("%s • %s"):format(def.Rarity, def.Attack) }
+	if def.Attack == "Buff" then
+		table.insert(lines, ("Boosts nearby towers +%d%%  •  Range %d"):format(math.round(stats.Buff * 100), stats.Range))
+	else
+		table.insert(lines, ("Damage %d  •  Range %d  •  Every %.2fs"):format(stats.Damage, stats.Range, stats.Cooldown))
+	end
+	if not mine then
+		table.insert(lines, "(Another player's tower)")
+	end
+	towerInfo.Text = table.concat(lines, "\n")
+
+	local cost = Units.upgradeCost(unitId, level)
+	upgradeButton.Visible = mine
+	sellButton.Visible = mine
+	upgradeButton.Text = if cost then ("Upgrade  🪙%d"):format(cost) else "Max level"
+	sellButton.Text = ("Sell  +🪙%d"):format(math.floor(Units.totalSpent(unitId, level) * GameConfig.SellRefund))
+	towerPanel.Visible = true
+	selectionBox.Adornee = selectedTower
+end
+
+upgradeButton.Activated:Connect(function()
+	if selectedTower then
+		showResult(Net.func("UpgradeTower"):InvokeServer(selectedTower:GetAttribute("TowerId")))
+		task.wait(0.05)
+		refreshTowerPanel()
+	end
+end)
+sellButton.Activated:Connect(function()
+	if selectedTower then
+		local result = Net.func("SellTower"):InvokeServer(selectedTower:GetAttribute("TowerId"))
+		if showResult(result) then
+			toast(("Sold for 🪙%d"):format(result.refund), COLORS.Gold)
+			selectedTower = nil
+			refreshTowerPanel()
+		end
+	end
+end)
+
+local function trySelectTower(screenPosition: Vector2)
+	local ray = camera:ScreenPointToRay(screenPosition.X, screenPosition.Y)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { towersFolder }
+	local hit = Workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
+	local model = hit and hit.Instance:FindFirstAncestorOfClass("Model")
+	if model and model:GetAttribute("TowerId") then
+		selectedTower = model
+	else
+		selectedTower = nil
+	end
+	refreshTowerPanel()
+end
+
+---------------------------------------------------------------------------
+-- Input
+---------------------------------------------------------------------------
+
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then
+		return
+	end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		local screenPosition = Vector2.new(input.Position.X, input.Position.Y)
+		if placing then
+			tryPlace(screenPosition)
+		else
+			trySelectTower(screenPosition)
+		end
+	elseif input.KeyCode == Enum.KeyCode.Q or input.UserInputType == Enum.UserInputType.MouseButton2 then
+		cancelPlacing()
+	elseif data then
+		local number = input.KeyCode.Value - Enum.KeyCode.One.Value + 1
+		if number >= 1 and number <= #data.Equipped then
+			startPlacing(data.Equipped[number])
+		end
+	end
+end)
+
+---------------------------------------------------------------------------
+-- State updates
+---------------------------------------------------------------------------
+
+local function applyData(snapshot)
+	if not snapshot then
+		return
+	end
+	data = snapshot
+	gemsLabel.Text = ("💎 %d"):format(data.Gems)
+	local pity = data.Pity
+	pityLabel.Text = ("Legendary+ guaranteed within %d rolls  •  Mythic guaranteed within %d rolls"):format(
+		math.max(banner.LegendaryPity - pity.Legendary, 1),
+		math.max(banner.MythicPity - pity.Mythic, 1)
+	)
+	if placing and not table.find(data.Equipped, placing.Uid) then
+		cancelPlacing()
+	end
+	refreshHotbar()
+	if crewWindow.Visible then
+		refreshCrew()
+	end
+	if shopWindow.Visible then
+		refreshShop()
+	end
+	if summonWindow.Visible then
+		refreshOdds()
+	end
+end
+
+local function applyMatch(snapshot)
+	if not snapshot then
+		return
+	end
+	match = snapshot
+	cashLabel.Text = ("🪙 %d"):format(match.Cash)
+	waveLabel.Text = ("Wave %d/%d"):format(match.Wave, match.MaxWaves)
+	baseLabel.Text = ("❤️ %d"):format(match.BaseHealth)
+	startButton.Visible = match.Phase == "Lobby"
+	if match.Phase == "Won" then
+		phaseBanner.Text = "🏆 VICTORY! 🏆"
+		phaseBanner.Visible = true
+	elseif match.Phase == "Lost" then
+		phaseBanner.Text = "☠️ DEFEAT ☠️"
+		phaseBanner.Visible = true
+	else
+		phaseBanner.Visible = false
+	end
+	if selectedTower then
+		refreshTowerPanel()
+	end
+end
+
+Net.event("DataUpdate").OnClientEvent:Connect(applyData)
+Net.event("MatchUpdate").OnClientEvent:Connect(applyMatch)
+Net.event("Notify").OnClientEvent:Connect(toast)
+
+task.spawn(function()
+	local ok, state = pcall(function()
+		return Net.func("RequestState"):InvokeServer()
+	end)
+	if ok and state then
+		applyData(state.Data)
+		applyMatch(state.Match)
+	end
+end)
+
+towersFolder.ChildRemoved:Connect(function(child)
+	if child == selectedTower then
+		selectedTower = nil
+		refreshTowerPanel()
+	end
+end)
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+</roblox>
