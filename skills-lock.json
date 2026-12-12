@@ -1,5 +1,12 @@
 {
   "skills": {
+    "graphify": {
+      "commit": "464e551a0dea57f821965c5b2085ab0aa99dfc53",
+      "computedHash": "452a6b2af2a109876bf2cb246579e09fe6f4d55e19cfc011a77134558f11b30e",
+      "skillPath": "skills/graphify/SKILL.md",
+      "source": "Graphify-Labs/graphify",
+      "sourceType": "github"
+    },
     "higgsfield-generate": {
       "computedHash": "87ec18661dfd513b204d5521cbe52a1d9952050a7fecc7e5aaec8362806dfed8",
       "skillPath": "higgsfield-generate/SKILL.md",
