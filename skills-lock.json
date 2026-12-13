@@ -85,6 +85,20 @@
       "skillPath": "skills/ponytail-task-to-pr/SKILL.md",
       "source": "DietrichGebert/ponytail",
       "sourceType": "github"
+    },
+    "reverse-video": {
+      "commit": "0b4e1b329c38e7420aeb6d11488ab4c49ef90e7d",
+      "computedHash": "2ed5481637a106c1b1d3153f6c972a3b00ecf257ae8658fc67ca31c90c241624",
+      "skillPath": "SKILL.md",
+      "source": "kelano86/reverse-video",
+      "sourceType": "github"
+    },
+    "style-short": {
+      "commit": "7b091fbd96bcb42f25f0e196eccc8cb6f415882e",
+      "computedHash": "e869b2030ce0b8d5c3bfba8a9552ae5d9bc54e0ca01fd064f2341b9e975c00ee",
+      "skillPath": "SKILL.md",
+      "source": "kelano86/style-short",
+      "sourceType": "github"
     }
   },
   "version": 2
