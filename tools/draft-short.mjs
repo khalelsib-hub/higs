@@ -71,21 +71,27 @@ Block 2
 
 const user = `Topic: ${opts.topic}`;
 
-// Strip reasoning that some free models put before the answer.
-function cleanReply(text) {
-  return text
-    .replace(/<think>[\s\S]*?<\/think>/gi, '')
-    .replace(/^[\s\S]*?(?=TITLE:)/i, '')
-    .trim();
+// Some free models think out loud before answering, and quote the format
+// (with "TITLE: <...>" placeholders) while they do. The real answer is the
+// last TITLE: section that parses, so try each one from the end.
+function parseReply(text) {
+  const body = text.replace(/<think>[\s\S]*?<\/think>/gi, '');
+  const starts = [...body.matchAll(/^TITLE:/gim)].map(m => m.index).reverse();
+  for (const i of starts) {
+    const parsed = parse(body.slice(i).trim());
+    if (parsed) return parsed;
+  }
+  return null;
 }
 
 function parse(text) {
   const title = (text.match(/^TITLE:\s*(.+)$/im) || [])[1]?.trim();
+  if (!title || title.includes('<')) return null;
   const blocks = [];
   const re = /^Block\s+(\d+)\s*\n([\s\S]*?)(?=^Block\s+\d+\s*$|(?![\s\S]))/gim;
   let m;
-  while ((m = re.exec(text))) blocks.push({ n: Number(m[1]), text: m[2].trim().replace(/\s*\n\s*/g, ' ') });
-  const ok = title && blocks.length === n && blocks.every((b, i) => b.n === i + 1 && b.text);
+  while ((m = re.exec(text)) && blocks.length < n) blocks.push({ n: Number(m[1]), text: m[2].trim().replace(/\s*\n\s*/g, ' ') });
+  const ok = blocks.length === n && blocks.every((b, i) => b.n === i + 1 && b.text && !b.text.includes('<'));
   return ok ? { title, blocks } : null;
 }
 
@@ -97,7 +103,7 @@ async function ask() {
       model: opts.model,
       messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
       temperature: 0.8,
-      max_tokens: 1500,
+      max_tokens: 6000,
     }),
     signal: AbortSignal.timeout(180_000),
   });
@@ -110,22 +116,23 @@ async function ask() {
   };
 }
 
+const MAX_ATTEMPTS = 5;
 let result = null;
 let via = '';
 let lastText = '';
-for (let attempt = 1; attempt <= 3 && !result; attempt++) {
+for (let attempt = 1; attempt <= MAX_ATTEMPTS && !result; attempt++) {
   try {
     const r = await ask();
     via = r.via;
     lastText = r.text;
-    result = parse(cleanReply(r.text));
+    result = parseReply(r.text);
     if (!result) console.error(`Attempt ${attempt}: reply (via ${via}) was not in block format, retrying...`);
   } catch (err) {
     console.error(`Attempt ${attempt} failed: ${err.message}`);
   }
 }
 if (!result) {
-  console.error('Could not get a script in block format after 3 attempts.');
+  console.error(`Could not get a script in block format after ${MAX_ATTEMPTS} attempts.`);
   if (lastText) console.error('Last reply:\n' + lastText.slice(0, 1000));
   process.exit(1);
 }
