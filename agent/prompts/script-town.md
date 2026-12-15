@@ -7,9 +7,9 @@ Use this proven hook pattern (adapt it, don't copy words that don't fit): {{hook
 
 Format: exactly {{blocks}} blocks. Each block is one {{blockSeconds}}-second AI video clip with "me" narrating that block's line in first person over it.
 - lines: the narration, one entry per block. At most {{maxWordsPerBlock}} words per block (it must be spoken in {{blockSeconds}} s), {{minWords}}-{{maxWords}} words in total.
-- visuals: one entry per block, the shot to make for that line: who is in it, what they do, where, camera move. Show, don't tell: everyone doing the thing, and "me" visibly being the exception. No on-screen text, no logos, no real celebrities or brands.
-- character: one fixed description of "me" (age, hair, clothes, vibe) that every shot reuses.
-- town: one fixed description of the town (time of day, architecture, colours, mood) that every shot reuses.
+- visuals: one entry per block, the shot to animate for that line: who is in it, what they do (exaggerated, readable body language), where, camera move. Show, don't tell: everyone doing the thing, and "me" visibly being the exception. No on-screen text, no logos, no real celebrities or brands.
+- character: one fixed description of "me" as a blocky avatar (hat or hair, face expression, outfit colours) that every shot reuses. Make it ours, not a copy of a known creator's mascot.
+- setting: one fixed description of the town (time of day, architecture, colours, mood) that every shot reuses.
 
 Structure:
 - Block 0 = HOOK: "In this town, everyone ___. Everyone except me." Say the premise in the first 2 seconds.

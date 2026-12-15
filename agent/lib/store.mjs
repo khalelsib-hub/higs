@@ -15,10 +15,26 @@ export function writeJSON(path, v) {
   writeFileSync(path, JSON.stringify(v, null, 1));
 }
 
-let _cfg;
+// config.json holds shared settings plus "formats": { name: { ...overrides } }. cfg() returns the
+// shared settings merged with the active format's overrides (objects merge, arrays/values replace).
+let _base, _fmt;
+const _cache = {};
+const base = () => (_base ??= readJSON(join(ROOT, "config.json")));
+const merge = (a, b) => {
+  const o = { ...a };
+  for (const [k, v] of Object.entries(b)) o[k] = v && typeof v === "object" && !Array.isArray(v) && a[k] && typeof a[k] === "object" ? merge(a[k], v) : v;
+  return o;
+};
+export const formatNames = () => Object.keys(base().formats || {});
+export const currentFormat = () => _fmt || formatNames()[0];
+export function setFormat(name) {
+  if (name && !formatNames().includes(name)) throw new Error(`unknown format "${name}" (config.json formats: ${formatNames().join(", ")})`);
+  _fmt = name;
+}
 export function cfg() {
-  if (!_cfg) _cfg = readJSON(join(ROOT, "config.json"));
-  return _cfg;
+  const f = currentFormat();
+  if (!f) return base();
+  return (_cache[f] ??= { ...merge(base(), base().formats[f]), format: f });
 }
 
 // .env (KEY=VALUE lines) -> process.env
@@ -30,15 +46,16 @@ if (existsSync(envFile))
   }
 
 // Shared collections
-const col = (name, fallback) => ({
-  path: join(DATA, name + ".json"),
-  get() { return readJSON(this.path, fallback); },
+// scoped = one file per format (data/<format>/name.json), so hooks, topics and lessons don't mix.
+const col = (name, fallback, scoped = false) => ({
+  get path() { return scoped && currentFormat() ? join(DATA, currentFormat(), name + ".json") : join(DATA, name + ".json"); },
+  get() { return readJSON(this.path, structuredClone(fallback)); }, // a fresh copy, so callers can push into it
   set(v) { writeJSON(this.path, v); },
 });
-export const hookBank = col("hook-bank", []);       // [{hook, type, source, views, multiple, added}]
-export const contentMap = col("content-map", []);   // [{topic, status: idea|proven|made|today|remix, proof, episode, added}]
-export const lessons = col("lessons", []);          // [{lesson, from, date}]
-export const posted = col("posted", []);            // [{episode, title, youtubeId, postedAt, checked, result}]
+export const hookBank = col("hook-bank", [], true);       // [{hook, type, source, views, multiple, added}]
+export const contentMap = col("content-map", [], true);   // [{topic, status: idea|proven|made|today|remix, proof, episode, added}]
+export const lessons = col("lessons", [], true);          // [{lesson, from, date}]
+export const posted = col("posted", []);            // shared by all formats: [{episode, format, title, youtubeId, postedAt, checked, result}]
 
 // One state file per daily run, so a crashed run resumes where it stopped.
 export const today = () => new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD local

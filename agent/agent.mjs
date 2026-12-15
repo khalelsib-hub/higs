@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Shorts content agent ("In this town, everyone ___ except me" Shorts, videos made with Higgsfield). Usage:
-//   node agent.mjs run              daily pipeline (6 AM task): research -> ... -> asks you to approve
+// Shorts content agent (narrated story Shorts in several formats, videos made with Higgsfield). Usage:
+//   node agent.mjs run [--new] [--format <name>]   daily pipeline (6 AM task): research -> ... -> asks you to approve
+//                                   formats take turns (config.json formatRotation) unless --format is given
 //   node agent.mjs tick             every 30 min: approval -> publish, replies, analytics
 //   node agent.mjs step <name>      run one agent on today's run (research hooks strategy script factcheck style video framecheck cover approval publish)
 //   node agent.mjs plan             only research -> fact-checked script, no video (cheap test)
@@ -9,7 +10,7 @@
 import { execFileSync } from "node:child_process";
 import { resolve, dirname } from "node:path";
 import * as A from "./agents.mjs";
-import { runState, cfg, ROOT, contentMap, hookBank, lessons, posted, allRuns, currentRunId, newRunId } from "./lib/store.mjs";
+import { runState, cfg, setFormat, formatNames, ROOT, contentMap, hookBank, lessons, posted, allRuns, currentRunId, newRunId } from "./lib/store.mjs";
 import { work, costSoFar } from "./lib/llm.mjs";
 import * as yt from "./lib/youtube.mjs";
 import * as tg from "./lib/telegram.mjs";
@@ -17,9 +18,22 @@ import * as tg from "./lib/telegram.mjs";
 const PIPE = ["research", "hooks", "strategy", "script", "factcheck", "style", "video", "framecheck", "cover", "approval", "publish"];
 const PLAN = PIPE.slice(0, 6);
 
-async function pipeline(steps, id = currentRunId()) {
+// Which format a new run makes: --format wins, else the next one in formatRotation after the last run's.
+function pickFormat(forced) {
+  if (forced) return forced;
+  const rot = cfg().formatRotation?.length ? cfg().formatRotation : formatNames();
+  const last = allRuns().map((f) => runState(f.replace(".json", "")).format).filter(Boolean).at(-1);
+  return rot[(rot.indexOf(last) + 1) % rot.length];
+}
+
+async function pipeline(steps, id = currentRunId(), forced) {
   const s = runState(id);
+  if (!s.format) { s.format = pickFormat(forced); s.save(); }
+  else if (forced && forced !== s.format && !s.done.length) { s.format = forced; s.save(); }
+  else if (forced && forced !== s.format) console.log(`Today's run is already "${s.format}"; use --new to start a "${forced}" run.`);
+  setFormat(s.format);
   if (!contentMap.get().length) A.seed();
+  console.log(`Run ${s.date} [${s.format}]${s.done.length ? " (resuming after " + s.done.at(-1) + ")" : ""}`);
   console.log(`Run ${s.date}${s.done.length ? " (resuming after " + s.done.at(-1) + ")" : ""}`);
   for (const step of steps) {
     if (s.done.includes(step)) continue;
@@ -52,16 +66,22 @@ async function applyEdit(s) {
   await work(`The creator asked for this change to Short ${s.episode}: "${note}".
 You are in its folder: script.json (narration + shots), clips/bNN.mp4 (one clip per block), clips/jobs.json (the Higgsfield prompt used for each), final.mp4.
 Work out which blocks the change affects and regenerate ONLY those with Higgsfield (read ${A.SKILL_PATH} first; reuse the prompt from clips/jobs.json with the change applied; same model, aspect ratio, duration and narrator as before).
-If they asked to change words, update script.json too. Then rebuild final.mp4 by joining the clips in order with ffmpeg exactly as before (clips/list.txt + concat, 1080x1920, 30 fps, libx264 crf 18, aac).`,
+If they asked to change words, update script.json too. Then rebuild final.mp4 by joining the clips in order with ffmpeg exactly as before (clips/list.txt + concat, 1080x1920, 30 fps, libx264 crf 18, aac). Do not add captions (they are added afterwards).`,
   { cwd: A.epDir(s.episode), tools: A.VIDEO_TOOLS, addDirs: [dirname(A.SKILL_PATH)] });
+  const ep = (await import("./lib/store.mjs")).readJSON(resolve(A.epDir(s.episode), "script.json"), {});
+  if (ep.lines) s.script.lines = ep.lines;
+  s.videoFile = A.captions(s);
   s.note("edit applied and rebuilt, asking again");
   await A.approval(s);
 }
 
-const [cmd, arg] = process.argv.slice(2);
+const argv = process.argv.slice(2), [cmd, arg] = argv;
+const fi = argv.indexOf("--format"), forced = fi > -1 ? argv[fi + 1] : undefined;
+if (forced) setFormat(forced); // validates the name
+const runId = () => (argv.includes("--new") ? newRunId() : currentRunId());
 switch (cmd) {
-  case "run": await pipeline(PIPE, arg === "--new" ? newRunId() : currentRunId()); break;
-  case "plan": { const s = await pipeline(PLAN, arg === "--new" ? newRunId() : currentRunId()); if (s.script) console.log("\n" + s.script.title + "\n" + s.script.lines.map((l, i) => `${i}: ${l}`).join("\n")); break; }
+  case "run": await pipeline(PIPE, runId(), forced); break;
+  case "plan": { const s = await pipeline(PLAN, runId(), forced); if (s.script) console.log("\n" + s.script.title + "\n" + s.script.lines.map((l, i) => `${i}: ${l}`).join("\n")); break; }
   case "tick": {
     // Any run from the last 3 days that is waiting for approval or publish.
     for (const f of allRuns().slice(-6)) {
@@ -73,7 +93,9 @@ switch (cmd) {
     break;
   }
   case "step": {
-    const s = runState(currentRunId()); s.current = arg; s.failed = null; s.save();
+    const s = runState(currentRunId());
+    if (!s.format) s.format = pickFormat(forced);
+    setFormat(s.format); s.current = arg; s.failed = null; s.save();
     try { await A[arg](s); s.current = null; s.mark(arg); }
     catch (e) { s.current = null; s.failed = arg; s.note(`${arg} FAILED: ${e.message}`); process.exitCode = 1; }
     break;
@@ -82,7 +104,7 @@ switch (cmd) {
   case "approve": tg.approveLocal(arg); console.log(`Approved ${arg}. The next tick (or: node agent.mjs tick) will publish it.`); break;
   case "replies": await A.replies(); break;
   case "analytics": await A.analytics(); break;
-  case "seed": A.seed(); break;
+  case "seed": for (const f of formatNames()) { setFormat(f); process.stdout.write(f + ": "); A.seed(); } break;
   case "login": await yt.login(); break;
   case "telegram-id": {
     const r = await (await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/getUpdates`)).json();
@@ -91,11 +113,14 @@ switch (cmd) {
     break;
   }
   case "status": {
-    const m = contentMap.get();
-    console.log(`Hook bank: ${hookBank.get().length} | Content map: ${m.length} (${m.filter((x) => x.status === "proven").length} proven, ${m.filter((x) => x.status === "made").length} made) | Lessons: ${lessons.get().length} | Posted by agent: ${posted.get().length}`);
+    for (const f of formatNames()) {
+      setFormat(f);
+      const m = contentMap.get();
+      console.log(`[${f}] Hook bank: ${hookBank.get().length} | Content map: ${m.length} (${m.filter((x) => x.status === "proven").length} proven, ${m.filter((x) => x.status === "made").length} made) | Lessons: ${lessons.get().length} | Posted: ${posted.get().filter((p) => (p.format || f) === f).length}`);
+    }
     console.log(`Keys: YouTube API ${yt.hasKey() ? "yes" : "NO"} | YouTube login ${yt.hasOAuth() ? "yes" : "NO"} | Telegram ${tg.hasTelegram() ? "yes" : "NO"}`);
     const last = allRuns().at(-1);
-    if (last) { const s = runState(last.replace(".json", "")); console.log(`Last run ${s.date}: done ${s.done.join(" > ") || "-"}\n` + s.log.slice(-8).join("\n")); }
+    if (last) { const s = runState(last.replace(".json", "")); console.log(`Last run ${s.date} [${s.format || "-"}]: done ${s.done.join(" > ") || "-"}\n` + s.log.slice(-8).join("\n")); }
     break;
   }
   case "schedule": {
@@ -114,4 +139,4 @@ switch (cmd) {
   }
   default: console.log(readFileSyncHelp());
 }
-function readFileSyncHelp() { return "Commands: run | plan | tick | dashboard | step <name> | approve <eNN> | replies | analytics | seed | status | login | telegram-id | schedule"; }
+function readFileSyncHelp() { return "Commands: run [--new] [--format <name>] | plan [--new] [--format <name>] | tick | dashboard | step <name> | approve <eNN> | replies | analytics | seed | status | login | telegram-id | schedule"; }

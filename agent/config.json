@@ -2,64 +2,153 @@
  "channel": "CHANGE-ME channel name",
  "myChannel": "@CHANGE-ME",
  "_myChannel": "Your YouTube handle. The research agent reads your own Shorts tab to learn your normal view count.",
- "niche": "first-person story Shorts in the format \"In this town, everyone ___ except me\", shown as AI video with a narrator",
- "audience": "13-30 year olds who scroll Shorts and love relatable, absurd odd-one-out stories",
+ "formats": {
+  "in-this-town": {
+   "niche": "narrated first-person story Shorts in the format \"In this town, everyone ___ except me\", animated with blocky, toy-like 3D avatar characters (Roblox-animation style)",
+   "audience": "13-30 year olds who scroll Shorts and love relatable, absurd odd-one-out stories",
+   "research": {
+    "searches": [
+     "in this town everyone except me",
+     "in this town roblox animation",
+     "roblox story shorts in this town",
+     "everyone in this town except me",
+     "roblox animation story narrator"
+    ],
+    "onTopic": "a narrated \"In this town, everyone ___ except me\" story Short, or a similar narrated odd-rule/what-if story, including Roblox-style animated stories"
+   },
+   "topicRule": "The topic is a PREMISE: \"In this town, everyone ___ except me.\" It must be instantly relatable or absurd enough to stop a scroller, easy to show visually (everyone doing X, me doing the opposite), and have an ending twist (why I'm the exception, or what it costs me).",
+   "defaultHook": {
+    "hook": "In this town, everyone does it. Everyone except me.",
+    "type": "Premise"
+   },
+   "prompts": {
+    "script": "script-town"
+   },
+   "script": {
+    "blocks": 6,
+    "blockSeconds": 8,
+    "minWords": 80,
+    "maxWords": 120,
+    "maxWordsPerBlock": 22,
+    "maxRewrites": 2,
+    "factcheck": false,
+    "_factcheck": "false = skip the fact-check agent (these stories are fiction)"
+   },
+   "styles": [
+    {
+     "name": "blocky-cinematic",
+     "look": "blocky, toy-like 3D avatar characters with cylinder heads, simple cartoon faces and rectangular bodies and limbs (Roblox-animation style), in a detailed game-engine town with cinematic lighting, depth of field and smooth camera moves"
+    },
+    {
+     "name": "blocky-night",
+     "look": "blocky, toy-like 3D avatar characters with cylinder heads, simple cartoon faces and rectangular bodies and limbs (Roblox-animation style), in a moody night-time game-engine town, warm streetlights, dramatic shadows"
+    },
+    {
+     "name": "blocky-bright",
+     "look": "blocky, toy-like 3D avatar characters with cylinder heads, simple cartoon faces and rectangular bodies and limbs (Roblox-animation style), in a bright, colourful daytime game-engine town, playful camera moves"
+    }
+   ],
+   "video": {
+    "voiceDescription": "a young, calm, slightly deadpan first-person male voice",
+    "captions": "words"
+   },
+   "reply": {
+    "guideKeyword": "TOWN",
+    "voiceSample": "Funny, deadpan, short. Plays along with the story. Never salesy. Max 2 sentences."
+   },
+   "made": [
+    "In this town everyone goes out partying except me"
+   ],
+   "titleStyle": "2-4 words naming the story's key object or rule, plus one fitting emoji (like \"The Sheriffs Star ⭐\" or \"13th Floor 😨\"); no clickbait questions"
+  },
+  "explainer": {
+   "niche": "short narrated explainers about strange true stories from history, science and everyday life: weird loopholes, clever tricks, odd jobs and 'why does it work like that' questions, shown with simple cartoon characters",
+   "audience": "curious people 13-35 who love 'wait, that actually happened?' stories",
+   "research": {
+    "searches": [
+     "why did people",
+     "the strangest history facts",
+     "how this loophole worked",
+     "the prisoner who",
+     "why sailors",
+     "the science behind"
+    ],
+    "onTopic": "a narrated explainer about a strange true story, loophole, trick or 'why/how' question from history, science or everyday life (cartoon or animated explainers count)"
+   },
+   "topicRule": "Must be a TRUE story or mechanism with a hook a casual scroller can't ignore (a loophole, a con, a weird job, a 'why do we still do this'), easy to act out with a few cartoon characters, and with a payoff most people don't know.",
+   "defaultHook": {
+    "hook": "In the 1800s, one man found a loophole so simple nobody thought to ban it.",
+    "type": "Story"
+   },
+   "prompts": {
+    "script": "script-explainer"
+   },
+   "script": {
+    "blocks": 7,
+    "blockSeconds": 8,
+    "minWords": 95,
+    "maxWords": 135,
+    "maxWordsPerBlock": 21,
+    "maxRewrites": 2,
+    "factcheck": true
+   },
+   "styles": [
+    {
+     "name": "cartoon-3d-bg",
+     "look": "simple 2D cartoon characters with big round white heads, dot eyes and expressive eyebrows, thick dark outlines and flat colours, placed in detailed semi-realistic 3D-rendered environments with soft lighting"
+    },
+    {
+     "name": "cartoon-flat",
+     "look": "simple 2D cartoon characters with big round white heads, dot eyes and expressive eyebrows, thick dark outlines, on clean flat-colour illustrated backgrounds"
+    },
+    {
+     "name": "cartoon-3d-bg-dramatic",
+     "look": "simple 2D cartoon characters with big round white heads, dot eyes and expressive eyebrows, thick dark outlines, in moody cinematic 3D-rendered environments with dramatic lighting"
+    }
+   ],
+   "video": {
+    "voiceDescription": "a friendly, energetic, conversational male storyteller voice",
+    "captions": "words"
+   },
+   "reply": {
+    "guideKeyword": "MORE",
+    "voiceSample": "Friendly, curious, a bit cheeky. Short. Adds a fun extra fact when it fits. Never salesy. Max 2 sentences."
+   },
+   "made": [],
+   "titleStyle": "a short curiosity title: \"Why ...\", \"How ...\", \"The ... Who ...\", \"The Strangest ...\" (under 50 characters)"
+  }
+ },
+ "formatRotation": [
+  "in-this-town",
+  "explainer"
+ ],
+ "_formatRotation": "Formats take turns run by run in this order. Force one with: node agent.mjs run --format explainer",
  "research": {
   "mode": "browser",
   "_mode": "browser = Claude opens YouTube in Chrome and reads the pages (no key). api = YouTube Data API (needs YT_API_KEY).",
   "showBrowser": false,
   "channels": [],
   "_channels": "Handles to always check, e.g. \"@somechannel\". Leave empty and the agent discovers channels from the searches (saved in data/discovered-channels.json).",
-  "searches": [
-   "in this town everyone except me",
-   "in this town shorts",
-   "everyone in this town except me",
-   "in this town everyone",
-   "pov everyone in this town"
-  ],
   "maxDiscover": 4,
   "maxPages": 14,
   "lastN": 30,
   "shortsOnly": true,
   "maxSeconds": 180,
-  "outlierMultiple": 3
+  "outlierMultiple": 3,
+  "_onTopic": "per format: what counts as on-topic when the research agent judges outliers"
  },
- "script": {
-  "blocks": 6,
-  "blockSeconds": 8,
-  "minWords": 80,
-  "maxWords": 120,
-  "maxWordsPerBlock": 22,
-  "maxRewrites": 2,
-  "factcheck": false,
-  "_factcheck": "false = skip the fact-check agent (these stories are fiction)"
- },
- "styles": [
-  {
-   "name": "cinematic",
-   "look": "photoreal cinematic film look, warm streetlights, shallow depth of field, smooth handheld camera"
-  },
-  {
-   "name": "3d-animated",
-   "look": "colourful stylized 3D animation, soft lighting, expressive characters, playful camera moves"
-  },
-  {
-   "name": "retro-film",
-   "look": "photoreal with a nostalgic 35mm film look, grain, muted colours, slow camera moves"
-  }
- ],
  "video": {
   "model": "veo3_1",
-  "_model": "Higgsfield model id for each block clip (see: higgsfield model list). veo3_1 is what the mantis shrimp Short used.",
+  "_model": "Higgsfield model id for each block clip (see: higgsfield model list).",
   "aspectRatio": "9:16",
   "quality": "high",
   "narrator": "Harrison",
   "_narrator": "Narrator voice. If the model has a voice setting the agent uses this name; otherwise it describes voiceDescription in the prompt.",
-  "subtitles": false,
   "maxFixRounds": 2,
-  "voiceDescription": "a young, calm, slightly deadpan first-person male voice",
   "characterModel": "nano_banana_2",
-  "_characterModel": "Model for the one reference still of \"me\" that keeps the character consistent across clips."
+  "_characterModel": "Model for the one reference still of \"me\" that keeps the character consistent across clips.",
+  "captionFont": "Arial Black",
+  "_captions": "per format: \"words\" burns big one-word captions in (needs ffmpeg with libass); false = none"
  },
  "publish": {
   "platforms": [
@@ -74,9 +163,7 @@
  "reply": {
   "autoPost": false,
   "_autoPost": "false = replies are drafted into data/reply-drafts.json for you to check; true = posted automatically",
-  "guideKeyword": "TOWN",
-  "guideLink": "",
-  "voiceSample": "Funny, deadpan, short. Plays along with the story. Never salesy. Max 2 sentences."
+  "guideLink": ""
  },
  "analytics": {
   "checkAfterDays": 3,

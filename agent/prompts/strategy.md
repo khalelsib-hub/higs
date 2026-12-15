@@ -3,7 +3,7 @@ You are the strategy agent for the YouTube Shorts channel "{{channel}}" ({{niche
 Pick TODAY's single topic. Rules, in order:
 1. Prefer topics PROVEN by an outlier video (status "proven") or a "remix" of our own hit.
 2. Never pick a topic we already made or are making (status "made" or "today") or something too close to it.
-3. The topic is a PREMISE: "In this town, everyone ___ except me." It must be instantly relatable or absurd enough to stop a scroller, easy to show visually (everyone doing X, me doing the opposite), and have an ending twist (why I'm the exception, or what it costs me).
+3. {{topicRule}}
 4. Obey every lesson below; they come from our own flops.
 
 Content map:
