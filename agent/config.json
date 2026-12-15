@@ -1,6 +1,6 @@
 {
- "channel": "CHANGE-ME channel name",
- "myChannel": "@CHANGE-ME",
+ "channel": "Asian Tales",
+ "myChannel": "@Asiantales05",
  "_myChannel": "Your YouTube handle. The research agent reads your own Shorts tab to learn your normal view count.",
  "formats": {
   "in-this-town": {
@@ -57,7 +57,8 @@
     "voiceSample": "Funny, deadpan, short. Plays along with the story. Never salesy. Max 2 sentences."
    },
    "made": [
-    "In this town everyone goes out partying except me"
+    "In this town everyone goes out partying except me",
+    "Never Stay Awake on Christmas Eve"
    ],
    "titleStyle": "2-4 words naming the story's key object or rule, plus one fitting emoji (like \"The Sheriffs Star ⭐\" or \"13th Floor 😨\"); no clickbait questions"
   },
@@ -114,7 +115,11 @@
     "guideKeyword": "MORE",
     "voiceSample": "Friendly, curious, a bit cheeky. Short. Adds a fun extra fact when it fits. Never salesy. Max 2 sentences."
    },
-   "made": [],
+   "made": [
+    "The Man Who Refused to Die (survived a bear attack and crawled back)",
+    "He Got Shot With His Own Shotgun (Wild West)",
+    "Never Stay Awake on Christmas Eve"
+   ],
    "titleStyle": "a short curiosity title: \"Why ...\", \"How ...\", \"The ... Who ...\", \"The Strangest ...\" (under 50 characters)"
   }
  },
