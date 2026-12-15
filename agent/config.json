@@ -2,16 +2,21 @@
  "channel": "CHANGE-ME channel name",
  "myChannel": "@CHANGE-ME",
  "_myChannel": "Your YouTube handle. The research agent reads your own Shorts tab to learn your normal view count.",
- "niche": "jaw-dropping true facts about real animals and nature, shown with realistic cinematic footage and a calm documentary narrator",
- "audience": "curious people 13-40 who scroll Shorts and love 'wait, that's real?' nature facts",
-
+ "niche": "first-person story Shorts in the format \"In this town, everyone ___ except me\", shown as AI video with a narrator",
+ "audience": "13-30 year olds who scroll Shorts and love relatable, absurd odd-one-out stories",
  "research": {
   "mode": "browser",
   "_mode": "browser = Claude opens YouTube in Chrome and reads the pages (no key). api = YouTube Data API (needs YT_API_KEY).",
   "showBrowser": false,
   "channels": [],
   "_channels": "Handles to always check, e.g. \"@somechannel\". Leave empty and the agent discovers channels from the searches (saved in data/discovered-channels.json).",
-  "searches": ["animal facts", "craziest animal abilities", "nature facts you didn't know", "deadliest creature in the ocean", "weird animals that actually exist"],
+  "searches": [
+   "in this town everyone except me",
+   "in this town shorts",
+   "everyone in this town except me",
+   "in this town everyone",
+   "pov everyone in this town"
+  ],
   "maxDiscover": 4,
   "maxPages": 14,
   "lastN": 30,
@@ -19,49 +24,68 @@
   "maxSeconds": 180,
   "outlierMultiple": 3
  },
-
- "script": { "blocks": 5, "blockSeconds": 8, "minWords": 75, "maxWords": 105, "maxWordsPerBlock": 22, "maxRewrites": 2 },
-
+ "script": {
+  "blocks": 6,
+  "blockSeconds": 8,
+  "minWords": 80,
+  "maxWords": 120,
+  "maxWordsPerBlock": 22,
+  "maxRewrites": 2,
+  "factcheck": false,
+  "_factcheck": "false = skip the fact-check agent (these stories are fiction)"
+ },
  "styles": [
-  { "name": "macro", "look": "extreme macro close-ups, shallow depth of field, crisp detail, natural light" },
-  { "name": "documentary", "look": "wide BBC-style wildlife documentary shots, slow dolly and drone moves, golden-hour light" },
-  { "name": "slow-motion", "look": "high-speed slow-motion of the key action, dramatic contrast, dark background" }
+  {
+   "name": "cinematic",
+   "look": "photoreal cinematic film look, warm streetlights, shallow depth of field, smooth handheld camera"
+  },
+  {
+   "name": "3d-animated",
+   "look": "colourful stylized 3D animation, soft lighting, expressive characters, playful camera moves"
+  },
+  {
+   "name": "retro-film",
+   "look": "photoreal with a nostalgic 35mm film look, grain, muted colours, slow camera moves"
+  }
  ],
-
  "video": {
   "model": "veo3_1",
   "_model": "Higgsfield model id for each block clip (see: higgsfield model list). veo3_1 is what the mantis shrimp Short used.",
   "aspectRatio": "9:16",
   "quality": "high",
   "narrator": "Harrison",
-  "_narrator": "Narrator voice. If the model has a voice setting the agent uses this name; otherwise it asks for a calm, deep male documentary voiceover in the prompt.",
+  "_narrator": "Narrator voice. If the model has a voice setting the agent uses this name; otherwise it describes voiceDescription in the prompt.",
   "subtitles": false,
-  "maxFixRounds": 2
+  "maxFixRounds": 2,
+  "voiceDescription": "a young, calm, slightly deadpan first-person male voice",
+  "characterModel": "nano_banana_2",
+  "_characterModel": "Model for the one reference still of \"me\" that keeps the character consistent across clips."
  },
-
  "publish": {
-  "platforms": ["youtube"],
+  "platforms": [
+   "youtube"
+  ],
   "postTime": "19:00",
   "_postTime": "Local time the video goes public. One video per day; each new one takes the next free day.",
   "notBefore": "",
   "madeForKids": false,
   "requireApproval": true
  },
-
  "reply": {
   "autoPost": false,
   "_autoPost": "false = replies are drafted into data/reply-drafts.json for you to check; true = posted automatically",
-  "guideKeyword": "NATURE",
+  "guideKeyword": "TOWN",
   "guideLink": "",
-  "voiceSample": "Warm, curious, a little playful. Short. Never salesy. Max 2 sentences."
+  "voiceSample": "Funny, deadpan, short. Plays along with the story. Never salesy. Max 2 sentences."
  },
-
  "analytics": {
   "checkAfterDays": 3,
   "normalOverLast": 10,
   "hitMultiple": 3,
   "flopMultiple": 0.5
  },
-
- "models": { "text": "sonnet", "video": "opus" }
+ "models": {
+  "text": "sonnet",
+  "video": "opus"
+ }
 }

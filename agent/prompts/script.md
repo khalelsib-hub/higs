@@ -1,22 +1,24 @@
-Write a faceless YouTube Shorts script for "{{channel}}" ({{niche}}).
+Write a YouTube Shorts script for "{{channel}}" ({{niche}}).
 
-Topic: {{topic}}
+Premise: {{topic}}
 Angle: {{angle}}
 Twist: {{twist}}
 Use this proven hook pattern (adapt it, don't copy words that don't fit): {{hook}}  [type: {{hookType}}]
 
-Format: exactly {{blocks}} blocks. Each block is one {{blockSeconds}}-second realistic video clip with the narrator speaking that block's line over it.
-- lines: the narration, one entry per block. At most {{maxWordsPerBlock}} words per block (it must be spoken calmly in {{blockSeconds}} s), {{minWords}}-{{maxWords}} words in total.
-- visuals: one entry per block, the shot to film for that line: subject, action, setting, camera move. Real animals and real places only, photoreal, no people's faces, no on-screen text, no logos.
+Format: exactly {{blocks}} blocks. Each block is one {{blockSeconds}}-second AI video clip with "me" narrating that block's line in first person over it.
+- lines: the narration, one entry per block. At most {{maxWordsPerBlock}} words per block (it must be spoken in {{blockSeconds}} s), {{minWords}}-{{maxWords}} words in total.
+- visuals: one entry per block, the shot to make for that line: who is in it, what they do, where, camera move. Show, don't tell: everyone doing the thing, and "me" visibly being the exception. No on-screen text, no logos, no real celebrities or brands.
+- character: one fixed description of "me" (age, hair, clothes, vibe) that every shot reuses.
+- town: one fixed description of the town (time of day, architecture, colours, mood) that every shot reuses.
 
 Structure:
-- Block 0 = HOOK: an impossible-sounding but true claim, then a tease ("And that's not even the strangest part.").
-- Middle blocks: one concrete, visual fact per block, building up. Use comparisons people can picture ("faster than a bullet", "hotter than the surface of the sun").
-- Second-to-last block: the TWIST, the fact most people get wrong or never knew.
-- Last block: a short punchy payoff line that makes people want to rewatch or comment.
-- Simple spoken words, talk to "you", concrete numbers.
-- Never claim more than a source says. Use "scientists think", "up to", "about" where the source is not exact.
-- Write numbers the way they should be spoken ("two thousand seven", "ninety-seven percent"); there are no subtitles.
+- Block 0 = HOOK: "In this town, everyone ___. Everyone except me." Say the premise in the first 2 seconds.
+- Blocks 1-2: how far everyone takes it, with funny, specific, visual details (the whole town does it, even the grandmas, even the dog).
+- Middle: what my life looks like as the only exception, small relatable moments.
+- Second-to-last block: the TWIST, why I'm the exception or what it reveals (funny, wholesome or eerie, never mean).
+- Last block: a punchy closing line that makes people comment or rewatch.
+- Simple spoken words, short sentences, deadpan humour works.
+- Keep it clean: no drugs, no drunk driving, nothing a 13-year-old couldn't watch.
 
 Lessons from our own data (obey these):
 {{lessons}}

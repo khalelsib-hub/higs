@@ -1,29 +1,29 @@
-# Shorts content agent (nature Shorts + Higgsfield)
+# Shorts content agent ("In this town" Shorts + Higgsfield)
 
 An adaptation of [BitsLogicReelAutomation](https://github.com/Amanshakya-code/BitsLogicReelAutomation)
-for this channel's faceless, realistic nature Shorts. Its original video step built code-drawn
+for "In this town, everyone ___ except me" story Shorts. Its original video step built code-drawn
 videos in a separate `tech-shorts` project that isn't published. Here, Claude Code makes each
-video with the **Higgsfield CLI** (one narrated `veo3_1` clip per script block, like
-`scripts/mantis-shrimp-short.md`), and **ffmpeg** joins the clips.
+video with the **Higgsfield CLI**: one reference still of "me" (`nano_banana_2`) so the character stays
+the same, then one first-person narrated `veo3_1` clip per script block. **ffmpeg** joins the clips.
 
 ## What one run does
 
 | # | Agent | What it does |
 |---|-------|--------------|
-| 1 | Research | Opens YouTube in Chrome and finds nature Shorts with at least 3× their channel's usual views |
+| 1 | Research | Opens YouTube in Chrome and finds "In this town" Shorts with at least 3× their channel's usual views |
 | 2 | Hooks | Saves how those Shorts open to `data/hook-bank.json` |
-| 3 | Strategy | Picks a topic that has done well but that we haven't made yet |
-| 4 | Script | Writes 5 blocks × 8 s: a narration line and a shot description per block |
-| 5 | Fact check | Web-searches every claim; a major flag sends it back for a rewrite (up to 2 times) |
-| 6 | Style | Rotates the looks `macro`, `documentary` and `slow-motion` so analytics can compare them |
+| 3 | Strategy | Picks today's premise ("everyone ___ except me") that has done well but we haven't made yet |
+| 4 | Script | Writes 6 blocks × 8 s (max 22 words each): narration + shot per block, plus fixed descriptions of "me" and the town |
+| 5 | Fact check | Off for this format (`script.factcheck: false`); turn it on for fact-based formats |
+| 6 | Style | Rotates the looks `cinematic`, `3d-animated` and `retro-film` so analytics can compare them |
 | 7 | Video | Claude runs `higgsfield generate create veo3_1 ... --wait` per block, then ffmpeg makes `final.mp4` (1080×1920) |
-| 8 | Frame check | A fresh Claude session checks a contact sheet plus audio and regenerates bad blocks |
+| 8 | Frame check | A fresh Claude session checks a contact sheet, character consistency and audio, and regenerates bad blocks |
 | 9 | Cover + caption | Writes the title, description, tags and pinned comment, and grabs a cover frame |
 | 10 | Approval | Telegram with Approve and Edit (an edit regenerates only the affected blocks), or `node agent.mjs approve eNN` |
 | 11 | Publish | Scheduled YouTube upload; without a YouTube login, a hand-upload pack in `data/upload-queue/` |
 | 12–14 | Reply / Analytics / Lesson-Remix | Drafts comment replies; on day 3 a hit queues a remake and a flop saves a lesson |
 
-Each episode's files are in `data/videos/eNN/`: `script.json`, `clips/bNN.mp4`, `clips/jobs.json`
+Each episode's files are in `data/videos/eNN/`: `script.json`, `clips/character.png`, `clips/bNN.mp4`, `clips/jobs.json`
 (the Higgsfield prompts and job ids), `review/sheet.jpg`, `final.mp4` and `cover.jpg`.
 
 ## Setup
@@ -42,7 +42,7 @@ Each episode's files are in `data/videos/eNN/`: `script.json`, `clips/bNN.mp4`, 
    cd agent && npm install
    ```
 5. Edit `config.json`: set `channel` and `myChannel` (your @handle), and optionally `research.channels`,
-   `video.model`, `video.narrator`, `publish.postTime`.
+   `video.model`, `video.narrator`, `video.voiceDescription`, `styles`, `publish.postTime`.
 6. Optional: copy `.env.example` to `.env`, then add YouTube keys (`node agent.mjs login`) and Telegram
    (`node agent.mjs telegram-id`).
 

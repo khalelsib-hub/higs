@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Shorts content agent (faceless nature Shorts, videos made with Higgsfield). Usage:
+// Shorts content agent ("In this town, everyone ___ except me" Shorts, videos made with Higgsfield). Usage:
 //   node agent.mjs run              daily pipeline (6 AM task): research -> ... -> asks you to approve
 //   node agent.mjs tick             every 30 min: approval -> publish, replies, analytics
 //   node agent.mjs step <name>      run one agent on today's run (research hooks strategy script factcheck style video framecheck cover approval publish)

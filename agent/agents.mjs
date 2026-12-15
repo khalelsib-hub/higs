@@ -1,4 +1,4 @@
-// The 14 agents of the pipeline, adapted to faceless realistic nature Shorts made with Higgsfield.
+// The 14 agents of the pipeline, adapted to "In this town, everyone ___ except me" Shorts made with Higgsfield.
 // Each agent reads/writes the shared JSON store, so any step can be re-run on its own.
 import { readFileSync, existsSync, writeFileSync, statSync, mkdirSync, readdirSync, copyFileSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
@@ -77,7 +77,7 @@ async function researchBrowser(s) {
       outliers: { type: "array", items: { type: "object", required: ["title", "url", "channel", "views", "channelNormal"], properties: {
         title: { type: "string", description: "exact title as shown, nothing added" }, url: { type: "string" }, channel: { type: "string" }, views: { type: "integer" },
         channelNormal: { type: "integer", description: "median views of that channel's recent Shorts" },
-        onTopic: { type: "boolean", description: "true only if it is a real animal/nature fact video; false for pet vlogs, cute compilations, memes, AI-fantasy creatures" },
+        onTopic: { type: "boolean", description: "true only if it is a first-person 'In this town, everyone ___ except me' style story Short (or a close what-if/odd-one-out POV story); false for vlogs, clips of TV shows, music, memes" },
         note: { type: "string", description: "your remarks, e.g. why it worked; never put remarks in title" } } } },
       channelsChecked: { type: "array", items: { type: "object", required: ["handle", "shortsSeen", "median"], properties: { handle: { type: "string" }, shortsSeen: { type: "integer" }, median: { type: "integer" } } } },
       discovered: { type: "array", items: { type: "object", required: ["handle", "why"], properties: { handle: { type: "string" }, why: { type: "string" } } } } } } });
@@ -141,20 +141,30 @@ export async function script(s, feedback = "") {
   const bank = hookBank.get();
   const hook = feedback && s.script ? { hook: s.script.hook, type: s.script.hookType }
     : bank.length ? [...bank].sort((a, b) => (b.multiple || 0) - (a.multiple || 0))[Math.floor(Math.random() * Math.min(5, bank.length))]
-    : { hook: "This animal does something that should be impossible. And that's not even the strangest part.", type: "Shock-claim" };
+    : { hook: "In this town, everyone does it. Everyone except me.", type: "Premise" };
   const c = cfg().script;
   const r = await ask(prompt("script", { channel: cfg().channel, topic: s.topic.topic, angle: s.topic.angle, twist: s.topic.twist,
     hook: hook.hook, hookType: hook.type, niche: cfg().niche, ...c, lessons: lessons.get().map((l) => "- " + l.lesson).join("\n") || "(none yet)",
-    feedback: feedback ? `\nREVISION. Here is the last draft:\n${shown(s.script.lines)}\n\nThe fact checker flagged these. Change ONLY the flagged lines, using the suggested wording or softer wording the source supports (or cut the claim). Keep every other line, the visuals, the slug and the title exactly the same (change a visual only if its line's meaning changed). Do not add new facts. The whole script must stay within ${c.maxWords} words (it is ${words(s.script.lines)} now), so make fixed lines shorter, not longer.\n${feedback}` : "" }), {
-    schema: { type: "object", required: ["slug", "title", "lines"], properties: { slug: { type: "string", description: "kebab-case, 2-3 words" },
+    feedback: feedback ? `\nREVISION. Here is the last draft:\n${shown(s.script.lines)}\n\nThese lines were flagged. Change ONLY the flagged lines, as asked below (for fact flags: use the suggested wording, softer wording the source supports, or cut the claim). Keep every other line, the visuals, the slug and the title exactly the same (change a visual only if its line's meaning changed). Do not add new facts. The whole script must stay within ${c.maxWords} words (it is ${words(s.script.lines)} now), so make fixed lines shorter, not longer.\n${feedback}` : "" }), {
+    schema: { type: "object", properties: { slug: { type: "string", description: "kebab-case, 2-3 words" },
       title: { type: "string", description: "the claim or question the video answers" },
       lines: { type: "array", minItems: c.blocks, maxItems: c.blocks, items: { type: "string" } },
-      visuals: { type: "array", minItems: c.blocks, maxItems: c.blocks, items: { type: "string" } } } } });
+      visuals: { type: "array", minItems: c.blocks, maxItems: c.blocks, items: { type: "string" } },
+      character: { type: "string", description: "how 'me' looks, in one fixed description reused for every shot" },
+      town: { type: "string", description: "how the town looks, in one fixed description reused for every shot" } },
+      required: ["slug", "title", "lines", "visuals", "character", "town"] } });
   s.script = { ...r, hook: hook.hook, hookType: hook.type };
+  // Each block is spoken over one fixed-length clip, so a long line gets cut off: send long blocks back once.
+  const long = r.lines.map((l, i) => [i, words([l])]).filter(([, n]) => n > c.maxWordsPerBlock);
+  if (long.length && !feedback.startsWith("LENGTH")) {
+    s.note(`script: block(s) ${long.map(([i, n]) => `${i} (${n} words)`).join(", ")} too long for ${c.blockSeconds} s, shortening`);
+    return script(s, "LENGTH: " + long.map(([i, n]) => `- block ${i} has ${n} words: "${r.lines[i]}". Cut it to at most ${c.maxWordsPerBlock} words, same meaning.`).join("\n"));
+  }
   s.note(`script: "${r.title}", ${r.lines.length} blocks, ${words(r.lines)} words (hook type ${hook.type})`);
 }
 
 export async function factcheck(s) {
+  if (cfg().script.factcheck === false) return s.note("factcheck: skipped (fiction format, script.factcheck is false)");
   for (let round = 0; ; round++) {
     const r = await ask(prompt("factcheck", { script: shown(s.script.lines) }), { tools: "WebSearch,WebFetch",
       system: "You are a meticulous fact checker. Search the web before judging any claim.",
@@ -192,9 +202,10 @@ const videoRules = (s) => {
   return `Rules for every clip:
 - Read ${SKILL} first and follow it (bootstrap/auth check, --wait, model lookup). Run "higgsfield model get ${v.model} --json" once to see its params.
 - Model ${v.model}, aspect ratio ${v.aspectRatio}, duration ${blockSec()} s, quality ${v.quality} (or the closest values the model accepts).
-- Look: ultra-realistic wildlife cinematography, ${s.style.look}. Faceless (no human faces), no on-screen text, no captions, no logos, no watermark, no background music.
-- Narration: the block's narration line spoken word for word as a voiceover by the narrator "${v.narrator}". If the model has a voice/narrator param, use it; otherwise describe a calm, deep male documentary narrator voiceover saying the line in the prompt. Every block must use the same voice.
-- Keep the same animal looking consistent across blocks (same species, colours, setting).
+- Look: ${s.style.look}. No on-screen text, no captions, no logos, no watermark, no background music (ambient sound of the scene is fine).
+- The main character "me": ${s.script.character || "see script.json"}. The town: ${s.script.town || "see script.json"}. Describe both the same way in every prompt.
+- Character reference: before the first clip, make ONE still of "me" standing in the town with ${v.characterModel} (aspect ${v.aspectRatio}) and save it as clips/character.png (skip if it exists). Pass it to every clip as the model's reference/start image (whichever of --image / --start-image "higgsfield model get" shows it accepts) so "me" looks the same in every block.
+- Narration: the block's narration line spoken word for word as a first-person voiceover by the narrator "${v.narrator}". If the model has a voice/narrator param, use it; otherwise describe the voice in the prompt (${v.voiceDescription}) and give the exact line. Every block must use the same voice. Characters on screen do not lip-sync the narration.
 - Download each result with curl to clips/bNN.mp4 (NN = block number, two digits).
 - Keep clips/jobs.json up to date: [{ "block": 0, "jobId": "...", "url": "...", "prompt": "..." }, ...].`;
 };
@@ -205,7 +216,7 @@ ffmpeg -y -f concat -safe 0 -i clips/list.txt -vf "scale=1080:1920:force_origina
 export async function video(s) {
   const S = readJSON(scriptsPath(), {});
   if (!s.episode) s.episode = nextEpisode();
-  S[s.episode] = { slug: s.script.slug, title: s.script.title, lines: s.script.lines, visuals: s.script.visuals, style: s.style.name };
+  S[s.episode] = { slug: s.script.slug, title: s.script.title, lines: s.script.lines, visuals: s.script.visuals, character: s.script.character, town: s.script.town, style: s.style.name };
   writeJSON(scriptsPath(), S);
   const dir = epDir(s.episode);
   mkdirSync(join(dir, "clips"), { recursive: true }); mkdirSync(join(dir, "review"), { recursive: true });
@@ -237,7 +248,7 @@ export async function framecheck(s) {
     sheet(s.episode);
     const verdict = await work(`You are the frame checker for Short ${s.episode}. Open review/sheet.jpg (a contact sheet, 1 frame per second, ${blockSec()} frames per block, left to right, top to bottom) and script.json.
 Also listen-check: run ffprobe on final.mp4 and each clips/bNN.mp4 (every clip must have an audio stream and be about ${blockSec()} s).
-Look for: a shot that doesn't match its narration, a wrong or inconsistent animal, deformed/melting anatomy or obvious AI glitches, any on-screen text, subtitles, logos or watermarks, human faces, black or frozen frames, missing audio.
+Look for: a shot that doesn't match its narration, "me" looking different from clips/character.png, deformed hands/faces/bodies or obvious AI glitches, any on-screen text, subtitles, logos or watermarks, black or frozen frames, missing audio or a different narrator voice.
 If a block is bad, regenerate ONLY that block following these rules, then rebuild final.mp4:
 ${videoRules(s)}
 ${joinCmd}
@@ -389,7 +400,7 @@ export function seed() {
   const map = contentMap.get();
   const S = readJSON(scriptsPath(), {});
   for (const [ep, v] of Object.entries(S)) if (!map.some((m) => m.episode === ep)) map.push({ topic: v.title, status: "made", episode: ep });
-  const made = ["Mantis shrimp punch speed and colour vision"]; // made by hand before the agent (scripts/mantis-shrimp-short.md)
+  const made = ["In this town everyone goes out partying except me"]; // made by hand before the agent
   for (const t of made) if (!map.some((m) => m.topic === t)) map.push({ topic: t, status: "made", episode: "manual" });
   contentMap.set(map);
   console.log(`content map: ${map.length} topics (${map.filter((m) => m.status === "made").length} made, ${map.filter((m) => m.status === "proven").length} proven)`);
