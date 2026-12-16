@@ -30,6 +30,18 @@
       "sourceType": "github",
       "skillPath": "higgsfield-websites/SKILL.md",
       "computedHash": "527dc01892642ead378d342680108e3524cdf719b78657b19ccbed7ba3b40dd8"
+    },
+    "sculta": {
+      "source": "wrong-nebula/sculta",
+      "sourceType": "github",
+      "skillPath": "SKILL.md",
+      "computedHash": "5efce4f7f1d61d13f17c56e0e3176bc5cbe9826de8dcb174833c0fea2a9c6a27"
+    },
+    "graphify": {
+      "source": "Graphify-Labs/graphify",
+      "sourceType": "github",
+      "skillPath": "skills/graphify/SKILL.md",
+      "computedHash": "1f6ebb5c412624a19b7447bed0c9d2ee4f29a104be307cb90819c8ffcc2bf902"
     }
   }
 }
