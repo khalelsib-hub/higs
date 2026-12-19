@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rank Insignia Flashcards & Quiz</title>
+<style>
+  :root {
+    --bg: #f4f1ea;
+    --panel: #ffffff;
+    --ink: #2b2b26;
+    --muted: #6b6b5f;
+    --accent: #55603c;
+    --accent-dark: #3d4529;
+    --card-back: #efe9d8;
+    --border: #d9d2bd;
+    --good: #3f7d43;
+    --bad: #b3402f;
+    --gold: #b8892b;
+    --silver: #8b8f92;
+    --dark-metal: #2b2b26;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1d18;
+      --panel: #262720;
+      --ink: #ece7d9;
+      --muted: #a9a390;
+      --accent: #9aab6a;
+      --accent-dark: #7c8f52;
+      --card-back: #2f3126;
+      --border: #40412f;
+      --good: #7ccb7f;
+      --bad: #e0796a;
+      --gold: #d9ab55;
+      --silver: #c7cbce;
+      --dark-metal: #17170f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+  }
+  header {
+    padding: 24px 20px 12px;
+    text-align: center;
+  }
+  header h1 {
+    margin: 0 0 4px;
+    font-size: 1.6rem;
+    letter-spacing: 0.02em;
+  }
+  header p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  nav.tabs {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin: 18px auto 0;
+    flex-wrap: wrap;
+    padding: 0 16px;
+  }
+  nav.tabs button {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--ink);
+    padding: 9px 18px;
+    border-radius: 999px;
+    font-size: 0.92rem;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  nav.tabs button.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  main {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 20px 16px 60px;
+  }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .controls-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    margin-bottom: 18px;
+  }
+  select, .btn {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--ink);
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 0.88rem;
+    cursor: pointer;
+  }
+  .btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .btn.primary:hover { background: var(--accent-dark); }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+
+  /* Flashcard */
+  .card-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+  .progress-line {
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .flip-card {
+    width: min(340px, 88vw);
+    height: 420px;
+    perspective: 1400px;
+    cursor: pointer;
+  }
+  .flip-card-inner {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transition: transform 0.5s;
+    transform-style: preserve-3d;
+  }
+  .flip-card.flipped .flip-card-inner {
+    transform: rotateY(180deg);
+  }
+  .face {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+    border-radius: 18px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    text-align: center;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+  }
+  .face.back {
+    transform: rotateY(180deg);
+    background: var(--card-back);
+  }
+  .face .hint {
+    margin-top: 14px;
+    font-size: 0.78rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .insignia-box svg { width: 150px; height: 150px; }
+  .rank-abbr {
+    font-size: 2rem;
+    font-weight: 700;
+    margin: 4px 0 0;
+  }
+  .rank-name {
+    font-size: 1.15rem;
+    margin: 4px 0 2px;
+  }
+  .rank-grade {
+    font-size: 0.8rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .rank-desc {
+    margin-top: 12px;
+    font-size: 0.88rem;
+    color: var(--muted);
+    line-height: 1.4;
+  }
+  .card-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .nav-actions {
+    display: flex;
+    gap: 10px;
+  }
+
+  /* Quiz */
+  .quiz-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+    font-size: 0.9rem;
+    color: var(--muted);
+  }
+  .quiz-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 24px 20px;
+    text-align: center;
+  }
+  .quiz-prompt {
+    font-size: 0.85rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 10px;
+  }
+  .quiz-name-prompt {
+    font-size: 1.4rem;
+    font-weight: 700;
+    margin: 10px 0 4px;
+  }
+  .choices {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 18px;
+  }
+  @media (max-width: 420px) {
+    .choices { grid-template-columns: 1fr; }
+  }
+  .choice-btn {
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--ink);
+    padding: 14px 10px;
+    border-radius: 10px;
+    font-size: 0.95rem;
+    cursor: pointer;
+    text-align: center;
+  }
+  .choice-btn.insignia-choice svg { width: 70px; height: 70px; }
+  .choice-btn:hover:not(:disabled) { border-color: var(--accent); }
+  .choice-btn.correct { background: var(--good); border-color: var(--good); color: #fff; }
+  .choice-btn.wrong { background: var(--bad); border-color: var(--bad); color: #fff; }
+  .choice-btn:disabled { cursor: default; }
+
+  .quiz-footer {
+    margin-top: 20px;
+    display: flex;
+    justify-content: center;
+  }
+
+  .results {
+    text-align: center;
+    padding: 30px 10px;
+  }
+  .results .score {
+    font-size: 3rem;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .results .score-sub {
+    color: var(--muted);
+    margin-bottom: 20px;
+  }
+  .miss-list {
+    text-align: left;
+    max-width: 420px;
+    margin: 20px auto 0;
+    font-size: 0.88rem;
+  }
+  .miss-list li { margin-bottom: 4px; }
+
+  .setup-block {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    text-align: center;
+  }
+  .setup-block h2 { margin-top: 0; font-size: 1.1rem; }
+  .setup-row {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin: 14px 0;
+  }
+  .radio-group {
+    display: flex;
+    gap: 6px;
+    background: var(--bg);
+    border-radius: 999px;
+    padding: 4px;
+    border: 1px solid var(--border);
+  }
+  .radio-group button {
+    border: none;
+    background: transparent;
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    cursor: pointer;
+    color: var(--ink);
+  }
+  .radio-group button.active {
+    background: var(--accent);
+    color: #fff;
+  }
+
+  footer {
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.78rem;
+    padding: 10px 20px 30px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Rank Insignia Trainer</h1>
+  <p>U.S. Army rank insignia — study with flashcards, then test yourself with a quiz.</p>
+</header>
+
+<nav class="tabs">
+  <button data-view="flashcards" class="active">Flashcards</button>
+  <button data-view="quiz">Quiz</button>
+</nav>
+
+<main>
+
+  <!-- FLASHCARDS VIEW -->
+  <section id="view-flashcards" class="view active">
+    <div class="controls-row">
+      <select id="fc-filter"></select>
+      <button class="btn" id="fc-shuffle">Shuffle</button>
+      <button class="btn" id="fc-reset-progress">Reset progress</button>
+    </div>
+    <div class="card-stage">
+      <div class="progress-line" id="fc-progress-line"></div>
+      <div class="flip-card" id="fc-flip">
+        <div class="flip-card-inner">
+          <div class="face front">
+            <div class="insignia-box" id="fc-insignia-front"></div>
+            <div class="hint">Tap card to reveal rank</div>
+          </div>
+          <div class="face back">
+            <div class="rank-grade" id="fc-grade"></div>
+            <div class="rank-abbr" id="fc-abbr"></div>
+            <div class="rank-name" id="fc-name"></div>
+            <div class="rank-desc" id="fc-desc"></div>
+          </div>
+        </div>
+      </div>
+      <div class="card-actions">
+        <button class="btn" id="fc-mark-study">Still learning</button>
+        <button class="btn primary" id="fc-mark-known">Got it ✓</button>
+      </div>
+      <div class="nav-actions">
+        <button class="btn" id="fc-prev">← Prev</button>
+        <button class="btn" id="fc-next">Next →</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- QUIZ VIEW -->
+  <section id="view-quiz" class="view">
+
+    <div id="quiz-setup" class="setup-block">
+      <h2>Quiz setup</h2>
+      <div class="setup-row">
+        <div class="radio-group" id="quiz-scope-group">
+          <button data-scope="all" class="active">All ranks</button>
+          <button data-scope="Enlisted">Enlisted</button>
+          <button data-scope="Officer">Officer</button>
+          <button data-scope="Warrant">Warrant</button>
+          <button data-scope="Special">Special</button>
+        </div>
+      </div>
+      <div class="setup-row">
+        <div class="radio-group" id="quiz-direction-group">
+          <button data-dir="insignia-to-name" class="active">Insignia → Name</button>
+          <button data-dir="name-to-insignia">Name → Insignia</button>
+        </div>
+      </div>
+      <button class="btn primary" id="quiz-start">Start quiz</button>
+    </div>
+
+    <div id="quiz-play" style="display:none;">
+      <div class="quiz-header">
+        <span id="quiz-question-count"></span>
+        <span id="quiz-score"></span>
+      </div>
+      <div class="quiz-card" id="quiz-card-body"></div>
+      <div class="quiz-footer">
+        <button class="btn primary" id="quiz-next" disabled>Next →</button>
+      </div>
+    </div>
+
+    <div id="quiz-results" style="display:none;" class="results">
+      <div class="score" id="quiz-final-score"></div>
+      <div class="score-sub" id="quiz-final-sub"></div>
+      <button class="btn primary" id="quiz-retry">Try again</button>
+      <button class="btn" id="quiz-retry-misses" style="display:none;">Retry missed only</button>
+      <ul class="miss-list" id="quiz-miss-list"></ul>
+    </div>
+
+  </section>
+
+</main>
+
+<footer>Insignia are simplified illustrations for study purposes, not exact regulation artwork. Progress is saved locally in your browser.</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------------------------------------------------------
+     DATA: U.S. Army rank insignia
+  --------------------------------------------------------- */
+  const RANKS = [
+    { id:'e1', grade:'E-1', abbr:'PVT', name:'Private', category:'Enlisted',
+      insignia:{ type:'none' },
+      desc:'Entry-level rank. No insignia is worn.' },
+    { id:'e2', grade:'E-2', abbr:'PV2', name:'Private Second Class', category:'Enlisted',
+      insignia:{ type:'chevron', chevrons:1, rockers:0 },
+      desc:'One chevron.' },
+    { id:'e3', grade:'E-3', abbr:'PFC', name:'Private First Class', category:'Enlisted',
+      insignia:{ type:'chevron', chevrons:1, rockers:1 },
+      desc:'One chevron over one rocker.' },
+    { id:'e4', grade:'E-4', abbr:'CPL', name:'Corporal', category:'Enlisted',
+      insignia:{ type:'chevron', chevrons:2, rockers:0 },
+      desc:'Two chevrons. The first non-commissioned officer (NCO) rank.' },
+    { id:'e5', grade:'E-5', abbr:'SGT', name:'Sergeant', category:'Enlisted',
+      insignia:{ type:'chevron', chevrons:3, rockers:0 },
+      desc:'Three chevrons.' },
+    { id:'e6', grade:'E-6', abbr:'SSG', name:'Staff Sergeant', category:'Enlisted',
+      insignia:{ type:'chevron', chevrons:3, rockers:1 },
+      desc:'Three chevrons over one rocker.' },
+    { id:'e7', grade:'E-7', abbr:'SFC', name:'Sergeant First Class', category:'Enlisted',
+      insignia:{ type:'chevron', chevrons:3, rockers:2 },
+      desc:'Three chevrons over two rockers.' },
+    { id:'e8', grade:'E-8', abbr:'MSG', name:'Master Sergeant', category:'Enlisted',
+      insignia:{ type:'chevron', chevrons:3, rockers:3 },
+      desc:'Three chevrons over three rockers.' },
+    { id:'e9', grade:'E-9', abbr:'SGM', name:'Sergeant Major', category:'Enlisted',
+      insignia:{ type:'chevron', chevrons:3, rockers:3, center:'star' },
+      desc:'Three chevrons, three rockers, and a star in the center.' },
+
+    { id:'spc', grade:'E-4', abbr:'SPC', name:'Specialist', category:'Special',
+      insignia:{ type:'eagle', color:'dark' },
+      desc:'Same pay grade as Corporal, but not an NCO — marked with an eagle insignia instead of chevrons.' },
+    { id:'1sg', grade:'E-8', abbr:'1SG', name:'First Sergeant', category:'Special',
+      insignia:{ type:'chevron', chevrons:3, rockers:3, center:'diamond' },
+      desc:'Same chevrons as Master Sergeant, plus a diamond in the center — the senior NCO of a company.' },
+    { id:'csm', grade:'E-9', abbr:'CSM', name:'Command Sergeant Major', category:'Special',
+      insignia:{ type:'chevron', chevrons:3, rockers:3, center:'wreathstar' },
+      desc:'Same as Sergeant Major, but the star is wreathed — the senior NCO of a battalion or higher.' },
+    { id:'sma', grade:'E-9', abbr:'SMA', name:'Sergeant Major of the Army', category:'Special',
+      insignia:{ type:'chevron', chevrons:3, rockers:3, center:'twostars' },
+      desc:'A single, unique position — the Army’s most senior enlisted advisor.' },
+
+    { id:'o1', grade:'O-1', abbr:'2LT', name:'Second Lieutenant', category:'Officer',
+      insignia:{ type:'bar', count:1, color:'gold' },
+      desc:'One gold bar.' },
+    { id:'o2', grade:'O-2', abbr:'1LT', name:'First Lieutenant', category:'Officer',
+      insignia:{ type:'bar', count:1, color:'silver' },
+      desc:'One silver bar.' },
+    { id:'o3', grade:'O-3', abbr:'CPT', name:'Captain', category:'Officer',
+      insignia:{ type:'bar', count:2, color:'silver' },
+      desc:'Two silver bars.' },
+    { id:'o4', grade:'O-4', abbr:'MAJ', name:'Major', category:'Officer',
+      insignia:{ type:'oakleaf', color:'gold' },
+      desc:'A gold oak leaf.' },
+    { id:'o5', grade:'O-5', abbr:'LTC', name:'Lieutenant Colonel', category:'Officer',
+      insignia:{ type:'oakleaf', color:'silver' },
+      desc:'A silver oak leaf.' },
+    { id:'o6', grade:'O-6', abbr:'COL', name:'Colonel', category:'Officer',
+      insignia:{ type:'eagle', color:'silver' },
+      desc:'A silver eagle.' },
+    { id:'o7', grade:'O-7', abbr:'BG', name:'Brigadier General', category:'Officer',
+      insignia:{ type:'stars', count:1, color:'silver' },
+      desc:'One silver star.' },
+    { id:'o8', grade:'O-8', abbr:'MG', name:'Major General', category:'Officer',
+      insignia:{ type:'stars', count:2, color:'silver' },
+      desc:'Two silver stars.' },
+    { id:'o9', grade:'O-9', abbr:'LTG', name:'Lieutenant General', category:'Officer',
+      insignia:{ type:'stars', count:3, color:'silver' },
+      desc:'Three silver stars.' },
+    { id:'o10', grade:'O-10', abbr:'GEN', name:'General', category:'Officer',
+      insignia:{ type:'stars', count:4, color:'silver' },
+      desc:'Four silver stars.' },
+
+    { id:'w1', grade:'W-1', abbr:'WO1', name:'Warrant Officer 1', category:'Warrant',
+      insignia:{ type:'warrant', squares:0 },
+      desc:'A dark bar with no silver squares.' },
+    { id:'w2', grade:'W-2', abbr:'CW2', name:'Chief Warrant Officer 2', category:'Warrant',
+      insignia:{ type:'warrant', squares:1 },
+      desc:'A dark bar with one silver square.' },
+    { id:'w3', grade:'W-3', abbr:'CW3', name:'Chief Warrant Officer 3', category:'Warrant',
+      insignia:{ type:'warrant', squares:2 },
+      desc:'A dark bar with two silver squares.' },
+    { id:'w4', grade:'W-4', abbr:'CW4', name:'Chief Warrant Officer 4', category:'Warrant',
+      insignia:{ type:'warrant', squares:3 },
+      desc:'A dark bar with three silver squares.' },
+    { id:'w5', grade:'W-5', abbr:'CW5', name:'Chief Warrant Officer 5', category:'Warrant',
+      insignia:{ type:'warrant', squares:4, silverBar:true },
+      desc:'A silver bar with four dark squares.' },
+  ];
+
+  /* ---------------------------------------------------------
+     SVG INSIGNIA RENDERING
+  --------------------------------------------------------- */
+  const VB = 220;
+  const CX = VB / 2;
+
+  function svgWrap(inner) {
+    return `<svg viewBox="0 0 ${VB} ${VB}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+  }
+
+  function starPath(cx, cy, outerR, innerR) {
+    let pts = [];
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? outerR : innerR;
+      const ang = (Math.PI / 5) * i - Math.PI / 2;
+      pts.push(`${cx + r * Math.cos(ang)},${cy + r * Math.sin(ang)}`);
+    }
+    return `M${pts.join('L')}Z`;
+  }
+
+  function renderChevron(rank) {
+    const { chevrons, rockers, center } = rank.insignia;
+    const color = 'var(--dark-metal)';
+    const halfW = 46, strokeW = 15, step = 24;
+    let parts = [];
+    const totalRows = chevrons + rockers;
+    const startY = CX - (totalRows * step) / 2 - 6;
+
+    let y = startY;
+    for (let i = 0; i < chevrons; i++) {
+      const d = `M ${CX - halfW} ${y + 20} L ${CX} ${y} L ${CX + halfW} ${y + 20}`;
+      parts.push(`<path d="${d}" stroke="${color}" stroke-width="${strokeW}" fill="none" stroke-linecap="square" stroke-linejoin="miter"/>`);
+      y += step;
+    }
+    for (let i = 0; i < rockers; i++) {
+      const d = `M ${CX - halfW} ${y} Q ${CX} ${y + 22} ${CX + halfW} ${y}`;
+      parts.push(`<path d="${d}" stroke="${color}" stroke-width="${strokeW}" fill="none" stroke-linecap="square"/>`);
+      y += step;
+    }
+
+    if (center) {
+      const cy = startY + ((totalRows - 1) * step) / 2 + 10;
+      if (center === 'star') {
+        parts.push(`<path d="${starPath(CX, cy, 13, 5.5)}" fill="#efe9d8" stroke="${color}" stroke-width="2"/>`);
+      } else if (center === 'diamond') {
+        parts.push(`<rect x="${CX - 10}" y="${cy - 10}" width="20" height="20" fill="#efe9d8" stroke="${color}" stroke-width="2.5" transform="rotate(45 ${CX} ${cy})"/>`);
+      } else if (center === 'wreathstar') {
+        parts.push(`<circle cx="${CX}" cy="${cy}" r="17" fill="none" stroke="${color}" stroke-width="2.5" stroke-dasharray="4 3"/>`);
+        parts.push(`<path d="${starPath(CX, cy, 11, 4.5)}" fill="#efe9d8" stroke="${color}" stroke-width="1.5"/>`);
+      } else if (center === 'twostars') {
+        parts.push(`<path d="${starPath(CX - 16, cy, 8, 3.3)}" fill="#efe9d8" stroke="${color}" stroke-width="1.5"/>`);
+        parts.push(`<path d="${starPath(CX + 16, cy, 8, 3.3)}" fill="#efe9d8" stroke="${color}" stroke-width="1.5"/>`);
+      }
+    }
+    return svgWrap(parts.join(''));
+  }
+
+  function renderBar(rank) {
+    const { count, color } = rank.insignia;
+    const fill = color === 'gold' ? 'var(--gold)' : 'var(--silver)';
+    const barW = 28, barH = 78, gap = 14;
+    const totalW = count * barW + (count - 1) * gap;
+    let x = CX - totalW / 2;
+    let parts = [];
+    for (let i = 0; i < count; i++) {
+      parts.push(`<rect x="${x}" y="${CX - barH / 2}" width="${barW}" height="${barH}" rx="3" fill="${fill}" stroke="var(--dark-metal)" stroke-width="1.5"/>`);
+      x += barW + gap;
+    }
+    return svgWrap(parts.join(''));
+  }
+
+  function renderOakLeaf(rank) {
+    const fill = rank.insignia.color === 'gold' ? 'var(--gold)' : 'var(--silver)';
+    const leaf = `M ${CX} ${CX - 55}
+      C ${CX + 30} ${CX - 40}, ${CX + 34} ${CX - 5}, ${CX} ${CX + 55}
+      C ${CX - 34} ${CX - 5}, ${CX - 30} ${CX - 40}, ${CX} ${CX - 55} Z`;
+    const vein = `M ${CX} ${CX - 50} L ${CX} ${CX + 50}`;
+    let parts = [`<path d="${leaf}" fill="${fill}" stroke="var(--dark-metal)" stroke-width="1.5"/>`];
+    parts.push(`<path d="${vein}" stroke="var(--dark-metal)" stroke-width="1.2" fill="none" opacity="0.6"/>`);
+    for (let i = -2; i <= 2; i++) {
+      if (i === 0) continue;
+      const yy = CX + i * 18;
+      parts.push(`<path d="M ${CX} ${yy} L ${CX + 12 * Math.sign(i) * -1 + (i>0? -8:8)} ${yy - 6}" stroke="var(--dark-metal)" stroke-width="1" opacity="0.5"/>`);
+    }
+    return svgWrap(parts.join(''));
+  }
+
+  function renderEagle(rank) {
+    const fill = rank.insignia.color === 'gold' ? 'var(--gold)' : (rank.insignia.color === 'dark' ? 'var(--dark-metal)' : 'var(--silver)');
+    const body = `M ${CX} ${CX - 10}
+      C ${CX - 8} ${CX - 22}, ${CX - 8} ${CX - 2}, ${CX} ${CX + 30}
+      C ${CX + 8} ${CX - 2}, ${CX + 8} ${CX - 22}, ${CX} ${CX - 10} Z`;
+    const leftWing = `M ${CX - 6} ${CX - 6}
+      C ${CX - 40} ${CX - 30}, ${CX - 70} ${CX - 10}, ${CX - 95} ${CX - 22}
+      C ${CX - 68} ${CX + 2}, ${CX - 40} ${CX - 2}, ${CX - 6} ${CX + 6} Z`;
+    const rightWing = `M ${CX + 6} ${CX - 6}
+      C ${CX + 40} ${CX - 30}, ${CX + 70} ${CX - 10}, ${CX + 95} ${CX - 22}
+      C ${CX + 68} ${CX + 2}, ${CX + 40} ${CX - 2}, ${CX + 6} ${CX + 6} Z`;
+    const head = `<circle cx="${CX}" cy="${CX - 20}" r="9" fill="${fill}" stroke="var(--dark-metal)" stroke-width="1.2"/>`;
+    let parts = [
+      `<path d="${leftWing}" fill="${fill}" stroke="var(--dark-metal)" stroke-width="1.2"/>`,
+      `<path d="${rightWing}" fill="${fill}" stroke="var(--dark-metal)" stroke-width="1.2"/>`,
+      `<path d="${body}" fill="${fill}" stroke="var(--dark-metal)" stroke-width="1.2"/>`,
+      head,
+    ];
+    return svgWrap(parts.join(''));
+  }
+
+  function renderStars(rank) {
+    const { count, color } = rank.insignia;
+    const fill = color === 'gold' ? 'var(--gold)' : 'var(--silver)';
+    const spacing = 44;
+    const totalW = (count - 1) * spacing;
+    let startX = CX - totalW / 2;
+    let parts = [];
+    for (let i = 0; i < count; i++) {
+      parts.push(`<path d="${starPath(startX + i * spacing, CX, 22, 9)}" fill="${fill}" stroke="var(--dark-metal)" stroke-width="1.5"/>`);
+    }
+    return svgWrap(parts.join(''));
+  }
+
+  function renderWarrant(rank) {
+    const { squares, silverBar } = rank.insignia;
+    const barFill = silverBar ? 'var(--silver)' : 'var(--dark-metal)';
+    const sqFill = silverBar ? 'var(--dark-metal)' : 'var(--silver)';
+    const barW = 150, barH = 46;
+    let parts = [`<rect x="${CX - barW/2}" y="${CX - barH/2}" width="${barW}" height="${barH}" fill="${barFill}" stroke="var(--dark-metal)" stroke-width="1.5"/>`];
+    if (squares > 0) {
+      const sqSize = 20;
+      const gap = (barW - squares * sqSize) / (squares + 1);
+      let x = CX - barW / 2 + gap;
+      for (let i = 0; i < squares; i++) {
+        parts.push(`<rect x="${x}" y="${CX - sqSize/2}" width="${sqSize}" height="${sqSize}" fill="${sqFill}"/>`);
+        x += sqSize + gap;
+      }
+    }
+    return svgWrap(parts.join(''));
+  }
+
+  function renderNone() {
+    return svgWrap(`<circle cx="${CX}" cy="${CX}" r="60" fill="none" stroke="var(--border)" stroke-width="2" stroke-dasharray="6 6"/>
+      <text x="${CX}" y="${CX+6}" text-anchor="middle" font-size="14" fill="var(--muted)">no insignia</text>`);
+  }
+
+  function renderInsignia(rank) {
+    switch (rank.insignia.type) {
+      case 'none': return renderNone();
+      case 'chevron': return renderChevron(rank);
+      case 'bar': return renderBar(rank);
+      case 'oakleaf': return renderOakLeaf(rank);
+      case 'eagle': return renderEagle(rank);
+      case 'stars': return renderStars(rank);
+      case 'warrant': return renderWarrant(rank);
+      default: return renderNone();
+    }
+  }
+
+  /* ---------------------------------------------------------
+     PROGRESS (localStorage)
+  --------------------------------------------------------- */
+  const STORAGE_KEY = 'rank-flashcards-progress-v1';
+  function loadProgress() {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+    } catch (e) { return {}; }
+  }
+  function saveProgress(p) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); } catch (e) {}
+  }
+  let progress = loadProgress();
+
+  /* ---------------------------------------------------------
+     TAB SWITCHING
+  --------------------------------------------------------- */
+  const tabButtons = document.querySelectorAll('nav.tabs button');
+  const views = document.querySelectorAll('.view');
+  tabButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      tabButtons.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      views.forEach(v => v.classList.remove('active'));
+      document.getElementById('view-' + btn.dataset.view).classList.add('active');
+    });
+  });
+
+  /* ---------------------------------------------------------
+     FLASHCARDS
+  --------------------------------------------------------- */
+  const fcFilter = document.getElementById('fc-filter');
+  const categories = ['All', 'Enlisted', 'Officer', 'Warrant', 'Special'];
+  categories.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c;
+    opt.textContent = c === 'All' ? 'All ranks' : c;
+    fcFilter.appendChild(opt);
+  });
+
+  let fcDeck = [];
+  let fcIndex = 0;
+
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function buildFcDeck() {
+    const cat = fcFilter.value;
+    fcDeck = RANKS.filter(r => cat === 'All' || r.category === cat);
+    fcIndex = 0;
+    renderFlashcard();
+  }
+
+  function renderFlashcard() {
+    if (fcDeck.length === 0) return;
+    const rank = fcDeck[fcIndex];
+    document.getElementById('fc-flip').classList.remove('flipped');
+    document.getElementById('fc-insignia-front').innerHTML = renderInsignia(rank);
+    document.getElementById('fc-grade').textContent = `${rank.grade} · ${rank.category}`;
+    document.getElementById('fc-abbr').textContent = rank.abbr;
+    document.getElementById('fc-name').textContent = rank.name;
+    document.getElementById('fc-desc').textContent = rank.desc;
+    const known = progress[rank.id] === 'known';
+    document.getElementById('fc-progress-line').textContent =
+      `Card ${fcIndex + 1} of ${fcDeck.length}${known ? '  ·  ✓ marked known' : ''}`;
+  }
+
+  document.getElementById('fc-flip').addEventListener('click', function () {
+    this.classList.toggle('flipped');
+  });
+  document.getElementById('fc-next').addEventListener('click', () => {
+    fcIndex = (fcIndex + 1) % fcDeck.length;
+    renderFlashcard();
+  });
+  document.getElementById('fc-prev').addEventListener('click', () => {
+    fcIndex = (fcIndex - 1 + fcDeck.length) % fcDeck.length;
+    renderFlashcard();
+  });
+  document.getElementById('fc-shuffle').addEventListener('click', () => {
+    fcDeck = shuffle(fcDeck);
+    fcIndex = 0;
+    renderFlashcard();
+  });
+  document.getElementById('fc-mark-known').addEventListener('click', () => {
+    progress[fcDeck[fcIndex].id] = 'known';
+    saveProgress(progress);
+    fcIndex = (fcIndex + 1) % fcDeck.length;
+    renderFlashcard();
+  });
+  document.getElementById('fc-mark-study').addEventListener('click', () => {
+    progress[fcDeck[fcIndex].id] = 'learning';
+    saveProgress(progress);
+    fcIndex = (fcIndex + 1) % fcDeck.length;
+    renderFlashcard();
+  });
+  document.getElementById('fc-reset-progress').addEventListener('click', () => {
+    if (confirm('Reset all saved flashcard progress?')) {
+      progress = {};
+      saveProgress(progress);
+      renderFlashcard();
+    }
+  });
+  fcFilter.addEventListener('change', buildFcDeck);
+  buildFcDeck();
+
+  /* ---------------------------------------------------------
+     QUIZ
+  --------------------------------------------------------- */
+  let quizScope = 'all';
+  let quizDirection = 'insignia-to-name';
+  let quizQuestions = [];
+  let quizIndex = 0;
+  let quizScore = 0;
+  let quizMisses = [];
+  let quizAnswered = false;
+
+  document.getElementById('quiz-scope-group').addEventListener('click', e => {
+    if (e.target.tagName !== 'BUTTON') return;
+    document.querySelectorAll('#quiz-scope-group button').forEach(b => b.classList.remove('active'));
+    e.target.classList.add('active');
+    quizScope = e.target.dataset.scope;
+  });
+  document.getElementById('quiz-direction-group').addEventListener('click', e => {
+    if (e.target.tagName !== 'BUTTON') return;
+    document.querySelectorAll('#quiz-direction-group button').forEach(b => b.classList.remove('active'));
+    e.target.classList.add('active');
+    quizDirection = e.target.dataset.dir;
+  });
+
+  function startQuiz(pool) {
+    const source = pool || (quizScope === 'all' ? RANKS : RANKS.filter(r => r.category === quizScope));
+    if (source.length < 4) {
+      alert('Not enough ranks in this category for a multiple-choice quiz.');
+      return;
+    }
+    quizQuestions = shuffle(source);
+    quizIndex = 0;
+    quizScore = 0;
+    quizMisses = [];
+    document.getElementById('quiz-setup').style.display = 'none';
+    document.getElementById('quiz-results').style.display = 'none';
+    document.getElementById('quiz-play').style.display = 'block';
+    renderQuizQuestion();
+  }
+
+  function distractorsFor(correct, n) {
+    const others = RANKS.filter(r => r.id !== correct.id);
+    return shuffle(others).slice(0, n);
+  }
+
+  function renderQuizQuestion() {
+    quizAnswered = false;
+    document.getElementById('quiz-next').disabled = true;
+    const rank = quizQuestions[quizIndex];
+    const choices = shuffle([rank, ...distractorsFor(rank, 3)]);
+    document.getElementById('quiz-question-count').textContent =
+      `Question ${quizIndex + 1} of ${quizQuestions.length}`;
+    document.getElementById('quiz-score').textContent = `Score: ${quizScore}`;
+
+    const body = document.getElementById('quiz-card-body');
+    if (quizDirection === 'insignia-to-name') {
+      body.innerHTML = `
+        <div class="quiz-prompt">What rank is this?</div>
+        <div class="insignia-box">${renderInsignia(rank)}</div>
+        <div class="choices" id="quiz-choices"></div>
+      `;
+      const choicesEl = document.getElementById('quiz-choices');
+      choices.forEach(c => {
+        const btn = document.createElement('button');
+        btn.className = 'choice-btn';
+        btn.dataset.id = c.id;
+        btn.textContent = `${c.abbr} — ${c.name}`;
+        btn.addEventListener('click', () => selectAnswer(btn, c, rank));
+        choicesEl.appendChild(btn);
+      });
+    } else {
+      body.innerHTML = `
+        <div class="quiz-prompt">Which insignia belongs to:</div>
+        <div class="quiz-name-prompt">${rank.abbr} — ${rank.name}</div>
+        <div class="choices" id="quiz-choices"></div>
+      `;
+      const choicesEl = document.getElementById('quiz-choices');
+      choices.forEach(c => {
+        const btn = document.createElement('button');
+        btn.className = 'choice-btn insignia-choice';
+        btn.dataset.id = c.id;
+        btn.innerHTML = renderInsignia(c);
+        btn.addEventListener('click', () => selectAnswer(btn, c, rank));
+        choicesEl.appendChild(btn);
+      });
+    }
+  }
+
+  function selectAnswer(btn, chosen, correctRank) {
+    if (quizAnswered) return;
+    quizAnswered = true;
+    const isCorrect = chosen.id === correctRank.id;
+    if (isCorrect) {
+      quizScore++;
+      btn.classList.add('correct');
+    } else {
+      btn.classList.add('wrong');
+      quizMisses.push(correctRank);
+      document.querySelectorAll('#quiz-choices .choice-btn').forEach(b => {
+        if (b !== btn && b.dataset.id === correctRank.id) {
+          b.classList.add('correct');
+        }
+      });
+    }
+    document.querySelectorAll('#quiz-choices .choice-btn').forEach(b => b.disabled = true);
+    document.getElementById('quiz-score').textContent = `Score: ${quizScore}`;
+    document.getElementById('quiz-next').disabled = false;
+  }
+
+  document.getElementById('quiz-next').addEventListener('click', () => {
+    quizIndex++;
+    if (quizIndex >= quizQuestions.length) {
+      showResults();
+    } else {
+      renderQuizQuestion();
+    }
+  });
+
+  function showResults() {
+    document.getElementById('quiz-play').style.display = 'none';
+    document.getElementById('quiz-results').style.display = 'block';
+    const pct = Math.round((quizScore / quizQuestions.length) * 100);
+    document.getElementById('quiz-final-score').textContent = `${pct}%`;
+    document.getElementById('quiz-final-sub').textContent =
+      `${quizScore} of ${quizQuestions.length} correct`;
+    const missList = document.getElementById('quiz-miss-list');
+    missList.innerHTML = '';
+    const retryBtn = document.getElementById('quiz-retry-misses');
+    if (quizMisses.length > 0) {
+      retryBtn.style.display = 'inline-block';
+      const heading = document.createElement('li');
+      heading.style.fontWeight = '700';
+      heading.style.listStyle = 'none';
+      heading.style.marginLeft = '-20px';
+      heading.textContent = 'Missed:';
+      missList.appendChild(heading);
+      quizMisses.forEach(r => {
+        const li = document.createElement('li');
+        li.textContent = `${r.abbr} — ${r.name}`;
+        missList.appendChild(li);
+      });
+    } else {
+      retryBtn.style.display = 'none';
+    }
+  }
+
+  document.getElementById('quiz-start').addEventListener('click', () => startQuiz());
+  document.getElementById('quiz-retry').addEventListener('click', () => {
+    document.getElementById('quiz-results').style.display = 'none';
+    document.getElementById('quiz-setup').style.display = 'block';
+  });
+  document.getElementById('quiz-retry-misses').addEventListener('click', () => {
+    const uniqueMisses = Array.from(new Map(quizMisses.map(r => [r.id, r])).values());
+    startQuiz(uniqueMisses);
+  });
+
+})();
+</script>
+
+</body>
+</html>
