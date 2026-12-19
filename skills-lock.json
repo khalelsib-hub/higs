@@ -93,6 +93,12 @@
       "source": "kelano86/reverse-video",
       "sourceType": "github"
     },
+    "sculta": {
+      "computedHash": "5efce4f7f1d61d13f17c56e0e3176bc5cbe9826de8dcb174833c0fea2a9c6a27",
+      "skillPath": "SKILL.md",
+      "source": "wrong-nebula/sculta",
+      "sourceType": "github"
+    },
     "style-short": {
       "commit": "7b091fbd96bcb42f25f0e196eccc8cb6f415882e",
       "computedHash": "e869b2030ce0b8d5c3bfba8a9552ae5d9bc54e0ca01fd064f2341b9e975c00ee",
