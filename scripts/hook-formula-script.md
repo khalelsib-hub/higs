@@ -110,12 +110,20 @@ font). Blocks 1-3 only, ~30 seconds, final MP4 in
 
 ## Turning this into an actual video
 
-The Higgsfield `video-explainer` workflow (bundled in this repo via
-`.agents/skills/higgsfield-generate`) can render this script end-to-end:
-one narrator, stylized non-photoreal clips, per-block voice takes,
-assembled into a final MP4. It needs a short interactive setup first
-(visual style, duration, mascot/faceless, aspect ratio, subtitles, voice) —
-say the word and it can be kicked off from this script.
+There is no one-shot "explainer" workflow in this repo's Higgsfield skills
+(`.agents/skills/higgsfield-generate` offers only `draw_to_video` and
+`reframe` as workflows). The video is built block by block with the
+`higgsfield-generate` skill instead:
+
+1. Render one 10-second clip per block in the Whiteboard Doodle style, with
+   the block's narration as the voice track. Blocks 1-3 above used
+   `gemini_omni` (30 credits per clip, Cillian voice, subtitles on).
+   For a cheaper long render, `seedance_2_0` in fast mode at 480p is the
+   setup used for the 48-block script in `dangerous-creature-blocks.md`.
+2. Join the clips in block order into the final MP4.
+
+Rendering the remaining blocks only needs more credits; the scripts and
+style choices are already fixed above.
 
 ## Channel name & video metadata
 

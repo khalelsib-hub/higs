@@ -1,0 +1,326 @@
+{
+  "skills-lock.json": {
+    "mtime": 1797447799.4346242,
+    "seen": 1797567561.3411965,
+    "ast_hash": "e702663114f5ec835b8775c6d505a7a9",
+    "semantic_hash": "e702663114f5ec835b8775c6d505a7a9"
+  },
+  ".agents/skills/higgsfield-generate/SKILL.md": {
+    "mtime": 1797447799.3745568,
+    "seen": 1797567561.3412044,
+    "ast_hash": "5fcfcf818057bca613c135b23a953c4d",
+    "semantic_hash": "5fcfcf818057bca613c135b23a953c4d"
+  },
+  ".agents/skills/higgsfield-generate/references/marketing-ad-references.md": {
+    "mtime": 1797447799.37495,
+    "seen": 1797567561.341208,
+    "ast_hash": "e3c810934041bb239a8ca20c8b59842a",
+    "semantic_hash": "e3c810934041bb239a8ca20c8b59842a"
+  },
+  ".agents/skills/higgsfield-generate/references/marketing-avatars.md": {
+    "mtime": 1797447799.375026,
+    "seen": 1797567561.34121,
+    "ast_hash": "c04d894a747b3fbcafe2fafa8b20d580",
+    "semantic_hash": "c04d894a747b3fbcafe2fafa8b20d580"
+  },
+  ".agents/skills/higgsfield-generate/references/marketing-brand-kits.md": {
+    "mtime": 1797447799.375026,
+    "seen": 1797567561.3412113,
+    "ast_hash": "69077ef8159fac252b581a1497913d63",
+    "semantic_hash": "69077ef8159fac252b581a1497913d63"
+  },
+  ".agents/skills/higgsfield-generate/references/marketing-dtc-ads.md": {
+    "mtime": 1797447799.375026,
+    "seen": 1797567561.3412127,
+    "ast_hash": "d9436ecb80ec0ae2303afe99aefeef70",
+    "semantic_hash": "d9436ecb80ec0ae2303afe99aefeef70"
+  },
+  ".agents/skills/higgsfield-generate/references/marketing-modes.md": {
+    "mtime": 1797447799.375026,
+    "seen": 1797567561.341214,
+    "ast_hash": "abf36d2f19f04b3cbf076316c504cd95",
+    "semantic_hash": "abf36d2f19f04b3cbf076316c504cd95"
+  },
+  ".agents/skills/higgsfield-generate/references/marketing-products.md": {
+    "mtime": 1797447799.375026,
+    "seen": 1797567561.341215,
+    "ast_hash": "baadf1e32447838079e69e0d1300bd90",
+    "semantic_hash": "baadf1e32447838079e69e0d1300bd90"
+  },
+  ".agents/skills/higgsfield-generate/references/marketing-setup-items.md": {
+    "mtime": 1797447799.375026,
+    "seen": 1797567561.341216,
+    "ast_hash": "bbd795c198a6f73a82ab71b3f90a6221",
+    "semantic_hash": "bbd795c198a6f73a82ab71b3f90a6221"
+  },
+  ".agents/skills/higgsfield-generate/references/media-inputs.md": {
+    "mtime": 1797447799.375026,
+    "seen": 1797567561.341217,
+    "ast_hash": "4e5942244b35b32723e8c812ee601f13",
+    "semantic_hash": "4e5942244b35b32723e8c812ee601f13"
+  },
+  ".agents/skills/higgsfield-generate/references/model-catalog.md": {
+    "mtime": 1797447799.375026,
+    "seen": 1797567561.3412185,
+    "ast_hash": "6db4e5d1f961dd64cbefd789b2888ae6",
+    "semantic_hash": "6db4e5d1f961dd64cbefd789b2888ae6"
+  },
+  ".agents/skills/higgsfield-generate/references/prompt-engineering.md": {
+    "mtime": 1797447799.375026,
+    "seen": 1797567561.3412197,
+    "ast_hash": "2d1e7fee20a2e3857e28b250e075c5a7",
+    "semantic_hash": "2d1e7fee20a2e3857e28b250e075c5a7"
+  },
+  ".agents/skills/higgsfield-generate/references/troubleshooting.md": {
+    "mtime": 1797447799.375026,
+    "seen": 1797567561.3412206,
+    "ast_hash": "907e8a5ae621b2697213a151c9c15d79",
+    "semantic_hash": "907e8a5ae621b2697213a151c9c15d79"
+  },
+  ".agents/skills/higgsfield-generate/references/workflows.md": {
+    "mtime": 1797447799.375026,
+    "seen": 1797567561.3412216,
+    "ast_hash": "bdc7446404b4b92c62835e821c8a3c1e",
+    "semantic_hash": "bdc7446404b4b92c62835e821c8a3c1e"
+  },
+  ".agents/skills/higgsfield-marketplace-cards/SKILL.md": {
+    "mtime": 1797447799.375026,
+    "seen": 1797567561.3412223,
+    "ast_hash": "7c2fd67a95e336c9966ef0964cd1e14b",
+    "semantic_hash": "7c2fd67a95e336c9966ef0964cd1e14b"
+  },
+  ".agents/skills/higgsfield-product-photoshoot/SKILL.md": {
+    "mtime": 1797447799.375026,
+    "seen": 1797567561.3412232,
+    "ast_hash": "63270b7359dc80469ee6c8c9b9432464",
+    "semantic_hash": "63270b7359dc80469ee6c8c9b9432464"
+  },
+  ".agents/skills/higgsfield-soul-id/SKILL.md": {
+    "mtime": 1797447799.375026,
+    "seen": 1797567561.341224,
+    "ast_hash": "359f07e0a4d944c5d42b319911bcbd52",
+    "semantic_hash": "359f07e0a4d944c5d42b319911bcbd52"
+  },
+  ".agents/skills/higgsfield-soul-id/references/photo-guide.md": {
+    "mtime": 1797447799.376461,
+    "seen": 1797567561.341225,
+    "ast_hash": "d09550e8661694196080752a032f3e74",
+    "semantic_hash": "d09550e8661694196080752a032f3e74"
+  },
+  ".agents/skills/higgsfield-soul-id/references/troubleshooting.md": {
+    "mtime": 1797447799.3765304,
+    "seen": 1797567561.3412266,
+    "ast_hash": "a387a5d5e563716827637a67877fae1a",
+    "semantic_hash": "a387a5d5e563716827637a67877fae1a"
+  },
+  ".agents/skills/higgsfield-websites/SKILL.md": {
+    "mtime": 1797447799.3765304,
+    "seen": 1797567561.3412275,
+    "ast_hash": "ff137196ba686e1baf9704d04059b4e9",
+    "semantic_hash": "ff137196ba686e1baf9704d04059b4e9"
+  },
+  ".agents/skills/higgsfield-websites/references/app-cover.md": {
+    "mtime": 1797447799.3766952,
+    "seen": 1797567561.3412282,
+    "ast_hash": "fc7684950ac8d2bc0abaa8e157b3168c",
+    "semantic_hash": "fc7684950ac8d2bc0abaa8e157b3168c"
+  },
+  ".agents/skills/higgsfield-websites/references/app-flow.md": {
+    "mtime": 1797447799.3769171,
+    "seen": 1797567561.3412297,
+    "ast_hash": "1a40974d37d347073df8d6e5a28b26e2",
+    "semantic_hash": "1a40974d37d347073df8d6e5a28b26e2"
+  },
+  ".agents/skills/higgsfield-websites/references/app-layouts.md": {
+    "mtime": 1797447799.3769171,
+    "seen": 1797567561.3412309,
+    "ast_hash": "91c8e26c50eeee6126ece0ce09effc49",
+    "semantic_hash": "91c8e26c50eeee6126ece0ce09effc49"
+  },
+  ".agents/skills/higgsfield-websites/references/app-quickstart.md": {
+    "mtime": 1797447799.3769171,
+    "seen": 1797567561.3412316,
+    "ast_hash": "a21bd7a009c27f23b907b9e584def66a",
+    "semantic_hash": "a21bd7a009c27f23b907b9e584def66a"
+  },
+  ".agents/skills/higgsfield-websites/references/asset-system.md": {
+    "mtime": 1797447799.3769171,
+    "seen": 1797567561.3412325,
+    "ast_hash": "b35fa0877e1bdf7417d95ea1332ea391",
+    "semantic_hash": "b35fa0877e1bdf7417d95ea1332ea391"
+  },
+  ".agents/skills/higgsfield-websites/references/auth.md": {
+    "mtime": 1797447799.3769171,
+    "seen": 1797567561.3412337,
+    "ast_hash": "4293b940ebdd166fbebdc062604bb5b9",
+    "semantic_hash": "4293b940ebdd166fbebdc062604bb5b9"
+  },
+  ".agents/skills/higgsfield-websites/references/containers.md": {
+    "mtime": 1797447799.3769171,
+    "seen": 1797567561.3412347,
+    "ast_hash": "67681b944c22d493cb4c35a18b0db8ea",
+    "semantic_hash": "67681b944c22d493cb4c35a18b0db8ea"
+  },
+  ".agents/skills/higgsfield-websites/references/contest.md": {
+    "mtime": 1797447799.3769171,
+    "seen": 1797567561.3412356,
+    "ast_hash": "02f9b0dfd6fd2b605e008f17558e2fe0",
+    "semantic_hash": "02f9b0dfd6fd2b605e008f17558e2fe0"
+  },
+  ".agents/skills/higgsfield-websites/references/cover-animator.md": {
+    "mtime": 1797447799.3769171,
+    "seen": 1797567561.3412368,
+    "ast_hash": "065fd7ad8e8b208167b349a1ae176a27",
+    "semantic_hash": "065fd7ad8e8b208167b349a1ae176a27"
+  },
+  ".agents/skills/higgsfield-websites/references/design-recipe.md": {
+    "mtime": 1797447799.3769171,
+    "seen": 1797567561.3412375,
+    "ast_hash": "0694b804c6985c403886dbd2ab4a7ad4",
+    "semantic_hash": "0694b804c6985c403886dbd2ab4a7ad4"
+  },
+  ".agents/skills/higgsfield-websites/references/design-taste-frontend.md": {
+    "mtime": 1797447799.3769171,
+    "seen": 1797567561.3412385,
+    "ast_hash": "3143fa8453f9c4ece81286fcb22ab52b",
+    "semantic_hash": "3143fa8453f9c4ece81286fcb22ab52b"
+  },
+  ".agents/skills/higgsfield-websites/references/fnf-react.md": {
+    "mtime": 1797447799.3769171,
+    "seen": 1797567561.3412392,
+    "ast_hash": "df21ab0721af3da25d9a30bcb7d66790",
+    "semantic_hash": "df21ab0721af3da25d9a30bcb7d66790"
+  },
+  ".agents/skills/higgsfield-websites/references/fnf-sdk.md": {
+    "mtime": 1797447799.3769171,
+    "seen": 1797567561.3412404,
+    "ast_hash": "4d3bdceca776dd9489875d90208497b5",
+    "semantic_hash": "4d3bdceca776dd9489875d90208497b5"
+  },
+  ".agents/skills/higgsfield-websites/references/image-to-code.md": {
+    "mtime": 1797447799.3769171,
+    "seen": 1797567561.3412414,
+    "ast_hash": "dc1a64ab9101b978fed97b6d2f159c2b",
+    "semantic_hash": "dc1a64ab9101b978fed97b6d2f159c2b"
+  },
+  ".agents/skills/higgsfield-websites/references/quanta-design.md": {
+    "mtime": 1797447799.3769171,
+    "seen": 1797567561.341242,
+    "ast_hash": "e65bc804787826887e1c238ecd96bd1d",
+    "semantic_hash": "e65bc804787826887e1c238ecd96bd1d"
+  },
+  ".agents/skills/higgsfield-websites/references/reference-boards.md": {
+    "mtime": 1797447799.3769171,
+    "seen": 1797567561.3412428,
+    "ast_hash": "95737c547aeb74a32a63ca75c5be7da2",
+    "semantic_hash": "95737c547aeb74a32a63ca75c5be7da2"
+  },
+  ".agents/skills/higgsfield-websites/references/review-rubric.md": {
+    "mtime": 1797447799.3769171,
+    "seen": 1797567561.341244,
+    "ast_hash": "9c05d4c5f9bdecbf97af809e0c786b5f",
+    "semantic_hash": "9c05d4c5f9bdecbf97af809e0c786b5f"
+  },
+  ".agents/skills/higgsfield-websites/references/runtime-and-infra.md": {
+    "mtime": 1797447799.3769171,
+    "seen": 1797567561.341245,
+    "ast_hash": "c1520fe45251ff362d2b30935fe253db",
+    "semantic_hash": "c1520fe45251ff362d2b30935fe253db"
+  },
+  ".agents/skills/higgsfield-websites/references/scroll-scrub-asset-css.md": {
+    "mtime": 1797447799.3769171,
+    "seen": 1797567561.341246,
+    "ast_hash": "f7c81c7d3467e65ec84b0fb90a9ff736",
+    "semantic_hash": "f7c81c7d3467e65ec84b0fb90a9ff736"
+  },
+  ".agents/skills/higgsfield-websites/references/scroll-scrub-asset-react.md": {
+    "mtime": 1797447799.3786242,
+    "seen": 1797567561.341247,
+    "ast_hash": "054a66f1b87da092f823c3a8b10dfffb",
+    "semantic_hash": "054a66f1b87da092f823c3a8b10dfffb"
+  },
+  ".agents/skills/higgsfield-websites/references/scroll-scrub-asset-video.md": {
+    "mtime": 1797447799.3786242,
+    "seen": 1797567561.341248,
+    "ast_hash": "73a4891b8b3550ebd9bd72ce6dd02cdc",
+    "semantic_hash": "73a4891b8b3550ebd9bd72ce6dd02cdc"
+  },
+  ".agents/skills/higgsfield-websites/references/scroll-scrub.md": {
+    "mtime": 1797447799.3786242,
+    "seen": 1797567561.3412488,
+    "ast_hash": "1332c036d238c57d638897875fa28002",
+    "semantic_hash": "1332c036d238c57d638897875fa28002"
+  },
+  ".agents/skills/higgsfield-websites/references/security.md": {
+    "mtime": 1797447799.3786242,
+    "seen": 1797567561.34125,
+    "ast_hash": "415627f8b1c46f341897f83f03155943",
+    "semantic_hash": "415627f8b1c46f341897f83f03155943"
+  },
+  ".agents/skills/higgsfield-websites/references/seo.md": {
+    "mtime": 1797447799.3786242,
+    "seen": 1797567561.3412523,
+    "ast_hash": "ac5bd9363498b74db6c02f571c940b29",
+    "semantic_hash": "ac5bd9363498b74db6c02f571c940b29"
+  },
+  ".agents/skills/higgsfield-websites/references/website-flow.md": {
+    "mtime": 1797447799.3786242,
+    "seen": 1797567561.3412535,
+    "ast_hash": "9762a53691597c3e0f003d7991f739c9",
+    "semantic_hash": "9762a53691597c3e0f003d7991f739c9"
+  },
+  ".agents/skills/higgsfield-websites/references/wow-catalog.md": {
+    "mtime": 1797447799.3786242,
+    "seen": 1797567561.3412545,
+    "ast_hash": "5914b639cf5f8f3a1fd3fe2d7fb548d8",
+    "semantic_hash": "5914b639cf5f8f3a1fd3fe2d7fb548d8"
+  },
+  ".agents/skills/higgsfield-websites/references/wow-maker.md": {
+    "mtime": 1797447799.3786242,
+    "seen": 1797567561.3412557,
+    "ast_hash": "14b276468e78972f5c48977b388e0384",
+    "semantic_hash": "14b276468e78972f5c48977b388e0384"
+  },
+  "scripts/dangerous-creature-blocks.md": {
+    "mtime": 1797447799.3946242,
+    "seen": 1797567561.3412566,
+    "ast_hash": "134d3a73089db737f35780e19f3f8f85",
+    "semantic_hash": "134d3a73089db737f35780e19f3f8f85"
+  },
+  "scripts/hook-formula-script.md": {
+    "mtime": 1797567907.0639622,
+    "seen": 1797568057.5440013,
+    "ast_hash": "c1a0fbaeab570764db5df990c81ccde0",
+    "semantic_hash": "c1a0fbaeab570764db5df990c81ccde0"
+  },
+  "scripts/mantis-shrimp-short.md": {
+    "mtime": 1797447799.3946242,
+    "seen": 1797567561.3412588,
+    "ast_hash": "c46683794e590a292950ed60a052ec98",
+    "semantic_hash": "c46683794e590a292950ed60a052ec98"
+  },
+  "scripts/channel-banner.png": {
+    "mtime": 1797447799.3946242,
+    "seen": 1797567561.3412597,
+    "ast_hash": "5eef7a8284c7c523fc8dc239cbe593cc",
+    "semantic_hash": "5eef7a8284c7c523fc8dc239cbe593cc"
+  },
+  "scripts/profile-picture.png": {
+    "mtime": 1797447799.4346242,
+    "seen": 1797567561.3412604,
+    "ast_hash": "d5df1b18dbc98e6f1d400f65a7776c05",
+    "semantic_hash": "d5df1b18dbc98e6f1d400f65a7776c05"
+  },
+  "scripts/ancient-humans-night.mp4": {
+    "mtime": 1797447799.3906243,
+    "seen": 1797567561.3412619,
+    "ast_hash": "61d62e7621a8fb08cbb6c6028cbe4cfe",
+    "semantic_hash": "61d62e7621a8fb08cbb6c6028cbe4cfe"
+  },
+  "scripts/mantis-shrimp-short.mp4": {
+    "mtime": 1797447799.4306242,
+    "seen": 1797567561.3412626,
+    "ast_hash": "f8d545c340ddd41f93a1619c241767f8",
+    "semantic_hash": "f8d545c340ddd41f93a1619c241767f8"
+  }
+}
