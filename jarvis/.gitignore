@@ -1,0 +1,4 @@
+.env
+projects.json
+.venv/
+__pycache__/

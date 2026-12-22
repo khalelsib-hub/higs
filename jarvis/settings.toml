@@ -1,0 +1,24 @@
+# Edit, save, restart Jarvis.
+
+# --- Listening ---
+wake_word = "bot"               # any word you like; empty = only "Hey Jarvis". Longer words are heard more reliably
+sounds_like = ["bott", "bots", "but,", "but."]  # how the wake word tends to be misheard
+jarvis_sensitivity = 0.5        # "Hey Jarvis" always works too. 0.3 = triggers easily, 0.7 = strict
+talk_hotkey = "<ctrl>+<alt>+j"  # talk without saying the wake word
+follow_up_seconds = 6           # after a reply, keep listening this long with no wake word (0 = off)
+speech_model = "base.en"        # "small.en" is more accurate but slower; "small" for other languages
+microphone = ""                 # part of a device name; empty = system default
+
+# --- Voice ---
+voice = "en-GB-RyanNeural"      # list them all with: .venv\Scripts\edge-tts --list-voices
+
+# --- Projects ---
+open_folders_in = "explorer"    # or "vscode"
+
+# --- Brain ---
+model = "claude-opus-5-6"       # "claude-sonnet-5-6" costs half as much
+effort = "low"                  # low = snappiest; medium or high = thinks harder
+max_steps = 40                  # most actions-and-looks it may take on one request
+
+# --- Safety ---
+confirm_commands = true         # ask out loud before running any system command
