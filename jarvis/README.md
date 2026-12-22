@@ -23,8 +23,10 @@ A voice assistant that controls your Windows PC. Say **"Bot"** (or "Hey Jarvis")
 
 ## Projects
 
-"Bot, go to my Kalshi project" looks for a folder with that name. To choose what opens, tell it once:
-"Bot, my Kalshi project is kalshi.com and the kalshi-bot folder in my documents." It is saved in `projects.json`.
+"Bot, go to my Kalshi project" opens that project in Claude. The first time, it finds the project on your Claude
+projects page and saves its address, so after that it opens straight away. You need to be logged in to claude.ai in
+your browser. A project can also be a website, folder or app: "Bot, my Kalshi project is kalshi.com." Saved projects
+are in `projects.json`.
 
 ## What it asks about first
 

@@ -21,6 +21,7 @@ DOCUMENTS = {
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".heic",
     ".mp3", ".wav", ".m4a", ".flac", ".mp4", ".mov", ".mkv", ".avi", ".webm",
 }
+CLAUDE_PROJECTS = "https://claude.ai/projects"
 PROJECTS = Path(__file__).resolve().parent / "projects.json"
 SKIP_FOLDERS = {"appdata", "library", "node_modules", "venv", "site-packages", "__pycache__"}
 MEDIA = {
@@ -41,9 +42,9 @@ TOOLS = [
     },
     {
         "name": "go_to_project",
-        "description": "Open one of the user's projects by name, such as 'go to my Kalshi project'. Knows saved "
-                       "projects and searches the user's folders for others. If it can't tell which one is meant, "
-                       "it lists what it knows: speech recognition often misspells names, so look for a match by sound.",
+        "description": "Open one of the user's projects by name, such as 'go to my Kalshi project'. Opens saved "
+                       "projects at once. For any other, it tells you how to find it in Claude, where the user keeps "
+                       "their projects. Speech recognition often misspells names, so look for a match by sound.",
         "input_schema": {
             "type": "object",
             "properties": {"name": {"type": "string"}},
@@ -183,13 +184,14 @@ class Actions:
             if problems:
                 raise ActionError(f"Some of {saved} didn't open: {'; '.join(problems)}")
             return f"Opened {saved}: {', '.join(projects[saved])}"
-        folders = search_folders(name)
-        if len(folders) == 1:
-            self._open_place(str(folders[0]))
-            return f"Opened {folders[0]}. Not saved yet; use save_project if the user says it's the right one."
-        found = ", ".join(map(str, folders[:8])) or "none"
-        raise ActionError(f"No saved project called {name}. Saved projects: {', '.join(projects) or 'none'}. "
-                          f"Matching folders: {found}. Ask the user which one, or where it is.")
+        webbrowser.open(CLAUDE_PROJECTS)
+        folders = ", ".join(map(str, search_folders(name)[:8])) or "none"
+        return (f"No project called {name} is saved yet. Saved: {', '.join(projects) or 'none'}. "
+                f"The user's projects are pinned in Claude, so {CLAUDE_PROJECTS} is now opening in their browser. "
+                "Take a screenshot, find the project there or in the sidebar, and click it. Once it is open, read the "
+                "full address from the address bar and save it with save_project, so next time is instant. If it "
+                "isn't there, open the Claude app and look in its sidebar. If Claude asks for a login, ask the user "
+                f"to do that. Folders on this computer with a similar name, in case they meant one: {folders}.")
 
     def _save_project(self, name, places):
         projects = load_projects()

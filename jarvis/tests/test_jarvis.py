@@ -266,10 +266,10 @@ class WordsTest(unittest.TestCase):
                     mock.patch.object(actions, "launch", opened.append), \
                     mock.patch.object(actions.webbrowser, "open", opened.append):
                 a = actions.Actions(SETTINGS, threading.Event(), None)
-                a.run("go_to_project", {"name": "my Kalshi project"})  # found by searching
-                self.assertEqual(opened, [home / "Documents" / "kalshi-bot"])
-                with self.assertRaisesRegex(actions.ActionError, "Shop One.*Shop Two|Shop Two.*Shop One"):
-                    a.run("go_to_project", {"name": "shop"})
+                reply = a.run("go_to_project", {"name": "my Kalshi project"})  # not saved: look in Claude
+                self.assertEqual(opened, [actions.CLAUDE_PROJECTS])
+                self.assertIn("kalshi-bot", reply)
+                self.assertNotIn("kalshi-data", reply)
                 a.run("save_project", {"name": "Kalshi", "places": ["https://kalshi.com", str(home / "Desktop")]})
                 opened.clear()
                 a.run("go_to_project", {"name": "Calshi"})  # misheard
